@@ -870,9 +870,11 @@ private fun ConnectionCard(
             )
         }
         if (message.isNotBlank()) {
+            // Color must not depend on localized message text; success is driven by
+            // verified tunnel state (handshake + HTTPS probe), not string matching.
             InlineNotice(
                 text = message,
-                color = if (connectionVerified || message.contains("ذخیره شد") || message.contains("معتبر")) Positive else Warning,
+                color = if (connectionNoticeIsPositive(connectionVerified)) Positive else Warning,
             )
         }
     }

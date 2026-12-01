@@ -704,7 +704,7 @@ fun ZeusDashboard() {
                             onEditSplitTunnel = { showSplitTunnelDialog = true },
                         )
                         splitTunnelNotice?.takeIf { it.message.isNotBlank() }?.let { notice ->
-                            InlineNotice(notice.message, if (notice.isSuccess) Positive else Warning)
+                            InlineNotice(notice.message, if (noticeIsPositive(notice.isSuccess)) Positive else Warning)
                         }
                         if (showSplitTunnelDialog) {
                             SplitTunnelDialog(
@@ -888,6 +888,52 @@ private fun probeFailureMessage(failure: TunnelProbeFailure?): String = when (fa
     TunnelProbeFailure.TLS -> "ارتباط HTTPS در مرحله TLS شکست خورد؛ ساعت دستگاه و فیلتر یا بازرسی TLS را بررسی کنید."
     TunnelProbeFailure.HTTP_STATUS -> "مقصد آزمون پاسخ ۲۰۴ مورد انتظار را نداد؛ ممکن است مقصد فیلتر یا پاسخ آن تغییر کرده باشد."
     TunnelProbeFailure.UNKNOWN, null -> "DNS، IP forwarding، NAT، مسیر خروجی و فایروال VPS را بررسی کنید."
+}
+
+@Composable
+private fun ConnectionVerificationStrip(
+    engineRunning: Boolean,
+    handshakeFresh: Boolean,
+    httpsReachable: Boolean,
+    httpsChecking: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        VerificationChip(
+            label = "ENGINE",
+            color = if (engineRunning) Positive else MutedText,
+        )
+        VerificationChip(
+            label = "HANDSHAKE",
+            color = if (handshakeFresh) Positive else if (engineRunning) Warning else MutedText,
+        )
+        VerificationChip(
+            label = "HTTPS",
+            color = when {
+                httpsReachable -> Positive
+                httpsChecking -> Warning
+                engineRunning -> Warning
+                else -> MutedText
+            },
+        )
+    }
+}
+
+@Composable
+private fun VerificationChip(label: String, color: Color) {
+    Row(
+        modifier = Modifier
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).background(color, CircleShape))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
@@ -1487,7 +1533,7 @@ private fun ProfileSetupCard(
             if (authMessage.isNotBlank()) {
                 InlineNotice(
                     text = authMessage,
-                    color = if (customerSignedIn) Positive else Warning,
+                    color = if (noticeIsPositive(customerSignedIn)) Positive else Warning,
                 )
             }
 
@@ -1538,14 +1584,14 @@ private fun ProfileSetupCard(
             // Success styling follows profileSaved state, not localized message text.
             InlineNotice(
                 text = enrollmentMessage,
-                color = if (profileSaved) Positive else Warning,
+                color = if (noticeIsPositive(profileSaved)) Positive else Warning,
             )
         }
         if (profileMessage.isNotBlank()) {
             // Success styling follows profileSaved state, not localized message text.
             InlineNotice(
                 text = profileMessage,
-                color = if (profileSaved) Positive else Warning,
+                color = if (noticeIsPositive(profileSaved)) Positive else Warning,
             )
         }
     }
@@ -1627,7 +1673,7 @@ private fun CustomerAccountCard(
                 Text(if (authBusy) "در حال آماده‌سازی..." else "ورود / ساخت حساب", fontWeight = FontWeight.Bold)
             }
         }
-        if (authMessage.isNotBlank()) InlineNotice(authMessage, if (signedIn) Positive else Warning)
+        if (authMessage.isNotBlank()) InlineNotice(authMessage, if (noticeIsPositive(signedIn)) Positive else Warning)
         Row(verticalAlignment = Alignment.CenterVertically) {
             StatusPill(if (profileSaved) Positive else Warning, if (profileSaved) "PROFILE READY" else "NO PROFILE")
             Spacer(Modifier.width(9.dp))

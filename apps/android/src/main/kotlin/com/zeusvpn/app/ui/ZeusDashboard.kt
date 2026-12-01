@@ -842,6 +842,13 @@ private fun ConnectionCard(
         Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             ConnectionOrb(statusColor, connectionVerified, engineRunning, busy)
         }
+        ConnectionVerificationStrip(
+            engineRunning = engineRunning,
+            handshakeFresh = handshakeFresh,
+            httpsReachable = reachability.status == TunnelProbeStatus.REACHABLE,
+            httpsChecking = reachability.status == TunnelProbeStatus.CHECKING,
+        )
+        Spacer(Modifier.height(10.dp))
         Text(detail, modifier = Modifier.fillMaxWidth(), color = SecondaryText, style = MaterialTheme.typography.bodyMedium, lineHeight = 21.sp)
         Button(
             onClick = if (engineRunning) onDisconnect else onConnect,

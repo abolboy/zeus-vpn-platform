@@ -1,20 +1,24 @@
-# Android connection notice color
+# Android notice color policy
 
 ## Rule
-`ConnectionCard` must not color notices by matching localized Persian substrings.
+Never color `InlineNotice` by matching localized message substrings.
 
-Use:
+Use typed state:
 
+```kotlin
+color = if (noticeIsPositive(success)) Positive else Warning
+```
+
+## Connection card
 ```kotlin
 color = if (connectionNoticeIsPositive(connectionVerified)) Positive else Warning
 ```
 
-`connectionVerified` already means fresh WireGuard handshake + successful HTTPS probe.
+`connectionVerified` means fresh WireGuard handshake + successful HTTPS probe.
+`ENGINE_UP` alone is not Connected.
 
-## Files
-- `ConnectionNoticeStyle.kt` — pure helper
-- `ConnectionNoticeStyleTest.kt` — unit tests
-- `ZeusDashboard.kt` — `ConnectionCard` InlineNotice color (apply helper)
+## Profile / enrollment
+Use `profileSaved` (or another explicit boolean), not Persian keywords like `ثبت شد` / `ذخیره` / `معتبر`.
 
-## Safety
-Draft only. No merge/deploy. Tor untouched.
+## Split tunnel
+`SplitTunnelNotice.isSuccess` is already typed — keep it that way.

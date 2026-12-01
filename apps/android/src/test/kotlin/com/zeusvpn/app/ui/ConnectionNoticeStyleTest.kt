@@ -6,7 +6,13 @@ import org.junit.Test
 
 class ConnectionNoticeStyleTest {
     @Test
-    fun positiveOnlyWhenTunnelIsVerified() {
+    fun noticeIsPositiveFollowsBooleanStateOnly() {
+        assertTrue(noticeIsPositive(success = true))
+        assertFalse(noticeIsPositive(success = false))
+    }
+
+    @Test
+    fun connectionNoticeIsPositiveOnlyWhenTunnelIsVerified() {
         assertTrue(connectionNoticeIsPositive(connectionVerified = true))
         assertFalse(connectionNoticeIsPositive(connectionVerified = false))
     }

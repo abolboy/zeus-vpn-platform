@@ -1535,15 +1535,17 @@ private fun ProfileSetupCard(
         }
 
         if (enrollmentMessage.isNotBlank()) {
+            // Success styling follows profileSaved state, not localized message text.
             InlineNotice(
                 text = enrollmentMessage,
-                color = if (enrollmentMessage.contains("ثبت شد") || enrollmentMessage.contains("ذخیره")) Positive else Warning,
+                color = if (profileSaved) Positive else Warning,
             )
         }
         if (profileMessage.isNotBlank()) {
+            // Success styling follows profileSaved state, not localized message text.
             InlineNotice(
                 text = profileMessage,
-                color = if (profileMessage.contains("ذخیره") || profileMessage.contains("معتبر")) Positive else Warning,
+                color = if (profileSaved) Positive else Warning,
             )
         }
     }

@@ -355,11 +355,20 @@ fun ZeusDashboard() {
                         enrollmentMessage = "دستگاه ثبت شد؛ پروفایل اتصال به‌صورت رمزگذاری‌شده ذخیره شد."
                     } catch (error: ClientEnrollmentException) {
                         connectAfterProvisioning = false
-                        enrollmentMessage = error.message ?: "ثبت دستگاه انجام نشد."
+                        enrollmentMessage = enrollmentUserMessage(error)
+                        if (error.errorCode in setOf(
+                                "activation_code_invalid",
+                                "activation_code_expired",
+                                "activation_code_used",
+                            )
+                        ) {
+                            activationCodeDraft = ""
+                        }
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
                         connectAfterProvisioning = false
-                        enrollmentMessage = error.message ?: "ثبت انجام نشد؛ تلاش امن برای ادامه روی همین گوشی نگهداری شده است."
+                        // Never surface raw exception text to the UI.
+                        enrollmentMessage = "ثبت انجام نشد؛ اتصال شبکه و تنظیمات سرویس را بررسی کنید و دوباره تلاش کنید."
                     } finally {
                         hasPendingEnrollment = runCatching { enrollment.hasPendingEnrollment() }.getOrDefault(false)
                         pendingInviteEnrollment = runCatching { enrollment.hasPendingInviteEnrollment() }.getOrDefault(false)
@@ -885,6 +894,23 @@ private fun ConnectionCard(
             )
         }
     }
+}
+
+
+private fun enrollmentUserMessage(error: ClientEnrollmentException): String = when (error.errorCode) {
+    "activation_code_invalid", "activation_code_expired", "activation_code_used" ->
+        "کد دعوت نامعتبر یا منقضی است؛ از مدیر کد جدید بگیرید."
+    "customer_identity_required" ->
+        "برای ادامه باید دوباره وارد حساب شوید."
+    "device_conflict", "device_not_found", "device_state_invalid", "device_retry_not_allowed" ->
+        "وضعیت این دستگاه اجازه ثبت مجدد را نمی‌دهد؛ از پنل مدیریت بررسی شود."
+    "enrollment_status_invalid" ->
+        "وضعیت ثبت دستگاه نامعتبر است؛ دوباره تلاش کنید یا با پشتیبانی تماس بگیرید."
+    "network_error", "timeout" ->
+        "ارتباط با سرور برقرار نشد؛ اینترنت را بررسی کنید و دوباره تلاش کنید."
+    else ->
+        error.message?.takeIf { it.isNotBlank() && it.length <= 180 }
+            ?: "ثبت دستگاه انجام نشد."
 }
 
 @Composable

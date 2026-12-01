@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zeusvpn.app.R
+import com.zeusvpn.app.data.ServiceEndpointRepository
 import com.zeusvpn.app.data.SettingsRepository
 import com.zeusvpn.app.network.ClientEnrollmentException
 import com.zeusvpn.app.network.ClientEnrollmentRepository
@@ -103,6 +104,7 @@ fun ZeusDashboard() {
     val context = LocalContext.current.applicationContext
     val monitor = remember(context) { NetworkMonitor(context) }
     val settings = remember(context) { SettingsRepository(context) }
+    val endpoints = remember(context) { ServiceEndpointRepository(context) }
     val wireGuard = remember(context) { WireGuardEngine.getInstance(context) }
     val enrollment = remember(context) { ClientEnrollmentRepository(context) }
     val identity = remember(context) { CustomerIdentityRepository(context) }
@@ -112,6 +114,8 @@ fun ZeusDashboard() {
 
     var profileSaved by remember { mutableStateOf(false) }
     var activationCodeDraft by remember { mutableStateOf("") }
+    var serviceUrlDraft by remember { mutableStateOf(endpoints.savedBaseUrl().ifBlank { endpoints.effectiveBaseUrl() }) }
+    var serviceUrlMessage by remember { mutableStateOf("") }
     var enrollmentBusy by remember { mutableStateOf(false) }
     var enrollmentMessage by remember { mutableStateOf("") }
     var hasPendingEnrollment by remember { mutableStateOf(false) }
@@ -672,6 +676,18 @@ fun ZeusDashboard() {
                             onProfileDraftChange = { profileDraft = it },
                             onSaveProfile = saveWireGuardProfile,
                             onForgetProfile = forgetWireGuardProfile,
+                            serviceUrlDraft = serviceUrlDraft,
+                            serviceUrlMessage = serviceUrlMessage,
+                            onServiceUrlChange = { serviceUrlDraft = it },
+                            onSaveServiceUrl = {
+                                runCatching {
+                                    endpoints.setBaseUrl(serviceUrlDraft)
+                                    serviceUrlMessage = "آدرس سرویس ذخیره شد؛ می‌توانید با کد دعوت ثبت دستگاه کنید."
+                                    enrollmentMessage = ""
+                                }.onFailure {
+                                    serviceUrlMessage = "آدرس باید HTTPS معتبر باشد (مثال: https://api.example.com)"
+                                }
+                            },
                         )
                         Text(
                             stringResource(R.string.disclaimer),
@@ -1416,6 +1432,10 @@ private fun ProfileSetupCard(
     onProfileDraftChange: (String) -> Unit,
     onSaveProfile: () -> Unit,
     onForgetProfile: () -> Unit,
+    serviceUrlDraft: String,
+    serviceUrlMessage: String,
+    onServiceUrlChange: (String) -> Unit,
+    onSaveServiceUrl: () -> Unit,
 ) {
     PanelCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1522,9 +1542,41 @@ private fun ProfileSetupCard(
 
             if (!configured) {
                 InlineNotice(
-                    text = "آدرس HTTPS کنترل‌پلین در این نسخه تنظیم نشده است؛ هیچ درخواست ثبت‌نامی به سرویس ارسال نمی‌شود.",
+                    text = "آدرس HTTPS کنترل‌پلین تنظیم نشده است. یک‌بار آدرس سرویس را ذخیره کنید تا ثبت‌نام با کد دعوت بدون فایل کانفیگ انجام شود.",
                     color = Warning,
                 )
+                OutlinedTextField(
+                    value = serviceUrlDraft,
+                    onValueChange = onServiceUrlChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("آدرس سرویس ZEUS (HTTPS)") },
+                    placeholder = { Text("https://api.example.com") },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    shape = RoundedCornerShape(13.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Primary,
+                        unfocusedBorderColor = DividerColor,
+                        focusedLabelColor = Primary,
+                        unfocusedLabelColor = MutedText,
+                        cursorColor = Primary,
+                    ),
+                )
+                Button(
+                    onClick = onSaveServiceUrl,
+                    enabled = serviceUrlDraft.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = MainText),
+                ) {
+                    Text("ذخیره آدرس سرویس")
+                }
+                if (serviceUrlMessage.isNotBlank()) {
+                    InlineNotice(
+                        text = serviceUrlMessage,
+                        color = if (serviceUrlMessage.startsWith("آدرس سرویس ذخیره")) Positive else Warning,
+                    )
+                }
             }
 
             if (!customerSignedIn && !showInviteFallback && !hasPendingInviteEnrollment) {

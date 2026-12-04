@@ -12,6 +12,8 @@ import java.net.URI
  * 2) BuildConfig.ZEUS_API_BASE_URL from the CI/release build
  *
  * This is not a secret. WireGuard private keys never leave the device store.
+ *
+ * Staging may use plain HTTP (for example http://host:8080). Production should use HTTPS.
  */
 class ServiceEndpointRepository(context: Context) {
     private val prefs = context.applicationContext
@@ -22,22 +24,22 @@ class ServiceEndpointRepository(context: Context) {
             ?.trim()
             ?.trimEnd('/')
             .orEmpty()
-        if (isValidHttpsBaseUrl(saved)) return saved
+        if (isValidBaseUrl(saved)) return saved
 
         val builtIn = BuildConfig.ZEUS_API_BASE_URL.trim().trimEnd('/')
-        return if (isValidHttpsBaseUrl(builtIn)) builtIn else ""
+        return if (isValidBaseUrl(builtIn)) builtIn else ""
     }
 
     val isConfigured: Boolean
-        get() = isValidHttpsBaseUrl(effectiveBaseUrl())
+        get() = isValidBaseUrl(effectiveBaseUrl())
 
     fun savedBaseUrl(): String =
         prefs.getString(KEY_BASE_URL, null)?.trim()?.trimEnd('/').orEmpty()
 
     fun setBaseUrl(raw: String) {
         val clean = raw.trim().trimEnd('/')
-        require(isValidHttpsBaseUrl(clean)) {
-            "Control Plane URL must be a valid HTTPS origin (https://host[:port])."
+        require(isValidBaseUrl(clean)) {
+            "Control Plane URL must be a valid http(s) origin (http://host[:port] or https://host[:port])."
         }
         prefs.edit().putString(KEY_BASE_URL, clean).apply()
     }
@@ -50,11 +52,12 @@ class ServiceEndpointRepository(context: Context) {
         private const val PREFS_NAME = "zeus_service_endpoint"
         private const val KEY_BASE_URL = "control_plane_base_url"
 
-        fun isValidHttpsBaseUrl(value: String): Boolean {
+        fun isValidBaseUrl(value: String): Boolean {
             if (value.isBlank() || value.length > 512) return false
             return runCatching {
                 val uri = URI(value)
-                uri.scheme.equals("https", ignoreCase = true) &&
+                val scheme = uri.scheme?.lowercase()
+                (scheme == "https" || scheme == "http") &&
                     !uri.host.isNullOrBlank() &&
                     uri.userInfo == null &&
                     uri.query == null &&
@@ -62,5 +65,8 @@ class ServiceEndpointRepository(context: Context) {
                     (uri.path.isNullOrEmpty() || uri.path == "/")
             }.getOrDefault(false)
         }
+
+        /** Kept for older call sites/tests; prefers HTTPS but also accepts HTTP staging URLs. */
+        fun isValidHttpsBaseUrl(value: String): Boolean = isValidBaseUrl(value)
     }
 }

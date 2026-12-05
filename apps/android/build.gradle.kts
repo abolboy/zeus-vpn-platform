@@ -17,8 +17,8 @@ android {
         applicationId = "com.zeusvpn.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 6
+        versionName = "0.1.5"
         manifestPlaceholders["appAuthRedirectScheme"] = "com.zeusvpn.app"
         buildConfigField("String", "ZEUS_API_BASE_URL", "\"$zeusApiBaseUrl\"")
         buildConfigField("String", "ZEUS_OIDC_ISSUER", "\"$zeusOidcIssuer\"")

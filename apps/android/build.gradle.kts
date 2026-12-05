@@ -3,7 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val zeusApiBaseUrl = providers.gradleProperty("ZEUS_API_BASE_URL").orElse("").get()
+// Staging default so invite enrollment works without manual URL entry.
+// Override in CI/release with -PZEUS_API_BASE_URL=https://...
+val zeusApiBaseUrl = providers.gradleProperty("ZEUS_API_BASE_URL").orElse("http://3.149.231.32:8080").get()
 val zeusOidcIssuer = providers.gradleProperty("ZEUS_OIDC_ISSUER").orElse("").get()
 val zeusOidcClientId = providers.gradleProperty("ZEUS_OIDC_CLIENT_ID").orElse("").get()
 val zeusOidcRedirectUri = providers.gradleProperty("ZEUS_OIDC_REDIRECT_URI").orElse("com.zeusvpn.app:/oauth2redirect").get()
@@ -15,8 +17,8 @@ android {
         applicationId = "com.zeusvpn.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
         manifestPlaceholders["appAuthRedirectScheme"] = "com.zeusvpn.app"
         buildConfigField("String", "ZEUS_API_BASE_URL", "\"$zeusApiBaseUrl\"")
         buildConfigField("String", "ZEUS_OIDC_ISSUER", "\"$zeusOidcIssuer\"")

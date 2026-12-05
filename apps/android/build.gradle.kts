@@ -17,13 +17,14 @@ android {
         applicationId = "com.zeusvpn.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.1.5"
+        versionCode = 7
+        versionName = "0.2.0"
         manifestPlaceholders["appAuthRedirectScheme"] = "com.zeusvpn.app"
         buildConfigField("String", "ZEUS_API_BASE_URL", "\"$zeusApiBaseUrl\"")
         buildConfigField("String", "ZEUS_OIDC_ISSUER", "\"$zeusOidcIssuer\"")
         buildConfigField("String", "ZEUS_OIDC_CLIENT_ID", "\"$zeusOidcClientId\"")
         buildConfigField("String", "ZEUS_OIDC_REDIRECT_URI", "\"$zeusOidcRedirectUri\"")
+        buildConfigField("String", "ZEUS_BOOTSTRAP_CODE", "\"DWSW9PkT1k7DsT7s5F3qmaQtcJmAT9J6Brh61ZXGjs8\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {

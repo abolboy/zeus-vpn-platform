@@ -3,8 +3,8 @@ package com.zeusvpn.app.network
 import android.os.Build
 import android.os.SystemClock
 import com.wireguard.crypto.KeyPair
-import com.zeusvpn.app.BuildConfig
 import com.zeusvpn.app.data.EncryptedWireGuardConfigStore
+import com.zeusvpn.app.data.ServiceEndpointRepository
 import com.zeusvpn.app.vpn.WireGuardProfileBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -13,9 +13,9 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URI
 import java.util.UUID
-import javax.net.ssl.HttpsURLConnection
 
 data class ClientEnrollmentResult(
     val profileText: String,
@@ -60,10 +60,10 @@ class ClientEnrollmentRepository(
 ) {
     private val appContext = context.applicationContext
     private val encryptedStore = EncryptedWireGuardConfigStore(appContext)
-    private val configuredBaseUrl = BuildConfig.ZEUS_API_BASE_URL.trim().trimEnd('/')
+    private val endpoints = ServiceEndpointRepository(appContext)
 
     val isConfigured: Boolean
-        get() = runCatching { enrollmentEndpoint(); true }.getOrDefault(false)
+        get() = endpoints.isConfigured
 
     fun hasPendingEnrollment(): Boolean = encryptedStore.hasPendingEnrollment()
 
@@ -176,8 +176,8 @@ class ClientEnrollmentRepository(
 
     private suspend fun fetchDeviceStatus(deviceID: String, authorization: String): JSONObject =
         withContext(Dispatchers.IO) {
-            val endpoint = URI(configuredBaseUrl + "/v1/client/devices/" + deviceID).toURL()
-            val connection = endpoint.openConnection() as HttpsURLConnection
+            val endpoint = URI(endpoints.effectiveBaseUrl() + "/v1/client/devices/" + deviceID).toURL()
+            val connection = endpoint.openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -207,8 +207,8 @@ class ClientEnrollmentRepository(
 
     private suspend fun retryDeviceProvisioning(deviceID: String, authorization: String): JSONObject =
         withContext(Dispatchers.IO) {
-            val endpoint = URI(configuredBaseUrl + "/v1/client/devices/" + deviceID + "/retry").toURL()
-            val connection = endpoint.openConnection() as HttpsURLConnection
+            val endpoint = URI(endpoints.effectiveBaseUrl() + "/v1/client/devices/" + deviceID + "/retry").toURL()
+            val connection = endpoint.openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "POST"
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -319,7 +319,7 @@ class ClientEnrollmentRepository(
         require(pending.activationCode.isNotBlank() || !idToken.isNullOrBlank()) {
             "A fresh customer identity token is required to continue this enrollment."
         }
-        val connection = enrollmentEndpoint().openConnection() as HttpsURLConnection
+        val connection = enrollmentEndpoint().openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -361,18 +361,9 @@ class ClientEnrollmentRepository(
     }
 
     private fun enrollmentEndpoint(): java.net.URL {
+        val configuredBaseUrl = endpoints.effectiveBaseUrl()
         require(configuredBaseUrl.isNotBlank()) {
-            "ZEUS_API_BASE_URL is not configured in this Android build."
-        }
-        val base = URI(configuredBaseUrl)
-        require(
-            base.scheme.equals("https", ignoreCase = true) &&
-                !base.host.isNullOrBlank() &&
-                base.userInfo == null &&
-                base.query == null &&
-                base.fragment == null
-        ) {
-            "The ZEUS API base URL must be a valid HTTPS URL."
+            "Control Plane URL is not configured. Set the service address in the app or bake ZEUS_API_BASE_URL into the build."
         }
         return URI(configuredBaseUrl + "/v1/client/enroll").toURL()
     }

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zeusvpn.app.R
+import com.zeusvpn.app.data.ServiceEndpointRepository
 import com.zeusvpn.app.data.SettingsRepository
 import com.zeusvpn.app.network.ClientEnrollmentException
 import com.zeusvpn.app.network.ClientEnrollmentRepository
@@ -103,6 +104,7 @@ fun ZeusDashboard() {
     val context = LocalContext.current.applicationContext
     val monitor = remember(context) { NetworkMonitor(context) }
     val settings = remember(context) { SettingsRepository(context) }
+    val endpoints = remember(context) { ServiceEndpointRepository(context) }
     val wireGuard = remember(context) { WireGuardEngine.getInstance(context) }
     val enrollment = remember(context) { ClientEnrollmentRepository(context) }
     val identity = remember(context) { CustomerIdentityRepository(context) }
@@ -112,6 +114,8 @@ fun ZeusDashboard() {
 
     var profileSaved by remember { mutableStateOf(false) }
     var activationCodeDraft by remember { mutableStateOf("") }
+    var serviceUrlDraft by remember { mutableStateOf(endpoints.savedBaseUrl().ifBlank { endpoints.effectiveBaseUrl() }) }
+    var serviceUrlMessage by remember { mutableStateOf("") }
     var enrollmentBusy by remember { mutableStateOf(false) }
     var enrollmentMessage by remember { mutableStateOf("") }
     var hasPendingEnrollment by remember { mutableStateOf(false) }
@@ -355,11 +359,20 @@ fun ZeusDashboard() {
                         enrollmentMessage = "دستگاه ثبت شد؛ پروفایل اتصال به‌صورت رمزگذاری‌شده ذخیره شد."
                     } catch (error: ClientEnrollmentException) {
                         connectAfterProvisioning = false
-                        enrollmentMessage = error.message ?: "ثبت دستگاه انجام نشد."
+                        enrollmentMessage = enrollmentUserMessage(error)
+                        if (error.errorCode in setOf(
+                                "activation_code_invalid",
+                                "activation_code_expired",
+                                "activation_code_used",
+                            )
+                        ) {
+                            activationCodeDraft = ""
+                        }
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
                         connectAfterProvisioning = false
-                        enrollmentMessage = error.message ?: "ثبت انجام نشد؛ تلاش امن برای ادامه روی همین گوشی نگهداری شده است."
+                        // Never surface raw exception text to the UI.
+                        enrollmentMessage = "ثبت انجام نشد؛ اتصال شبکه و تنظیمات سرویس را بررسی کنید و دوباره تلاش کنید."
                     } finally {
                         hasPendingEnrollment = runCatching { enrollment.hasPendingEnrollment() }.getOrDefault(false)
                         pendingInviteEnrollment = runCatching { enrollment.hasPendingInviteEnrollment() }.getOrDefault(false)
@@ -663,6 +676,18 @@ fun ZeusDashboard() {
                             onProfileDraftChange = { profileDraft = it },
                             onSaveProfile = saveWireGuardProfile,
                             onForgetProfile = forgetWireGuardProfile,
+                            serviceUrlDraft = serviceUrlDraft,
+                            serviceUrlMessage = serviceUrlMessage,
+                            onServiceUrlChange = { serviceUrlDraft = it },
+                            onSaveServiceUrl = {
+                                runCatching {
+                                    endpoints.setBaseUrl(serviceUrlDraft)
+                                    serviceUrlMessage = "آدرس سرویس ذخیره شد؛ می‌توانید با کد دعوت ثبت دستگاه کنید."
+                                    enrollmentMessage = ""
+                                }.onFailure {
+                                    serviceUrlMessage = "آدرس باید HTTPS معتبر باشد (مثال: https://api.example.com)"
+                                }
+                            },
                         )
                         Text(
                             stringResource(R.string.disclaimer),
@@ -704,7 +729,7 @@ fun ZeusDashboard() {
                             onEditSplitTunnel = { showSplitTunnelDialog = true },
                         )
                         splitTunnelNotice?.takeIf { it.message.isNotBlank() }?.let { notice ->
-                            InlineNotice(notice.message, if (notice.isSuccess) Positive else Warning)
+                            InlineNotice(notice.message, if (noticeIsPositive(notice.isSuccess)) Positive else Warning)
                         }
                         if (showSplitTunnelDialog) {
                             SplitTunnelDialog(
@@ -842,6 +867,13 @@ private fun ConnectionCard(
         Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             ConnectionOrb(statusColor, connectionVerified, engineRunning, busy)
         }
+        ConnectionVerificationStrip(
+            engineRunning = engineRunning,
+            handshakeFresh = handshakeFresh,
+            httpsReachable = reachability.status == TunnelProbeStatus.REACHABLE,
+            httpsChecking = reachability.status == TunnelProbeStatus.CHECKING,
+        )
+        Spacer(Modifier.height(10.dp))
         Text(detail, modifier = Modifier.fillMaxWidth(), color = SecondaryText, style = MaterialTheme.typography.bodyMedium, lineHeight = 21.sp)
         Button(
             onClick = if (engineRunning) onDisconnect else onConnect,
@@ -870,12 +902,31 @@ private fun ConnectionCard(
             )
         }
         if (message.isNotBlank()) {
+            // Color must not depend on localized message text; success is driven by
+            // verified tunnel state (handshake + HTTPS probe), not string matching.
             InlineNotice(
                 text = message,
-                color = if (connectionVerified || message.contains("ذخیره شد") || message.contains("معتبر")) Positive else Warning,
+                color = if (connectionNoticeIsPositive(connectionVerified)) Positive else Warning,
             )
         }
     }
+}
+
+
+private fun enrollmentUserMessage(error: ClientEnrollmentException): String = when (error.errorCode) {
+    "activation_code_invalid", "activation_code_expired", "activation_code_used" ->
+        "کد دعوت نامعتبر یا منقضی است؛ از مدیر کد جدید بگیرید."
+    "customer_identity_required" ->
+        "برای ادامه باید دوباره وارد حساب شوید."
+    "device_conflict", "device_not_found", "device_state_invalid", "device_retry_not_allowed" ->
+        "وضعیت این دستگاه اجازه ثبت مجدد را نمی‌دهد؛ از پنل مدیریت بررسی شود."
+    "enrollment_status_invalid" ->
+        "وضعیت ثبت دستگاه نامعتبر است؛ دوباره تلاش کنید یا با پشتیبانی تماس بگیرید."
+    "network_error", "timeout" ->
+        "ارتباط با سرور برقرار نشد؛ اینترنت را بررسی کنید و دوباره تلاش کنید."
+    else ->
+        error.message?.takeIf { it.isNotBlank() && it.length <= 180 }
+            ?: "ثبت دستگاه انجام نشد."
 }
 
 @Composable
@@ -886,6 +937,52 @@ private fun probeFailureMessage(failure: TunnelProbeFailure?): String = when (fa
     TunnelProbeFailure.TLS -> "ارتباط HTTPS در مرحله TLS شکست خورد؛ ساعت دستگاه و فیلتر یا بازرسی TLS را بررسی کنید."
     TunnelProbeFailure.HTTP_STATUS -> "مقصد آزمون پاسخ ۲۰۴ مورد انتظار را نداد؛ ممکن است مقصد فیلتر یا پاسخ آن تغییر کرده باشد."
     TunnelProbeFailure.UNKNOWN, null -> "DNS، IP forwarding، NAT، مسیر خروجی و فایروال VPS را بررسی کنید."
+}
+
+@Composable
+private fun ConnectionVerificationStrip(
+    engineRunning: Boolean,
+    handshakeFresh: Boolean,
+    httpsReachable: Boolean,
+    httpsChecking: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        VerificationChip(
+            label = "ENGINE",
+            color = if (engineRunning) Positive else MutedText,
+        )
+        VerificationChip(
+            label = "HANDSHAKE",
+            color = if (handshakeFresh) Positive else if (engineRunning) Warning else MutedText,
+        )
+        VerificationChip(
+            label = "HTTPS",
+            color = when {
+                httpsReachable -> Positive
+                httpsChecking -> Warning
+                engineRunning -> Warning
+                else -> MutedText
+            },
+        )
+    }
+}
+
+@Composable
+private fun VerificationChip(label: String, color: Color) {
+    Row(
+        modifier = Modifier
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).background(color, CircleShape))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
@@ -1335,6 +1432,10 @@ private fun ProfileSetupCard(
     onProfileDraftChange: (String) -> Unit,
     onSaveProfile: () -> Unit,
     onForgetProfile: () -> Unit,
+    serviceUrlDraft: String,
+    serviceUrlMessage: String,
+    onServiceUrlChange: (String) -> Unit,
+    onSaveServiceUrl: () -> Unit,
 ) {
     PanelCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1441,9 +1542,41 @@ private fun ProfileSetupCard(
 
             if (!configured) {
                 InlineNotice(
-                    text = "آدرس HTTPS کنترل‌پلین در این نسخه تنظیم نشده است؛ هیچ درخواست ثبت‌نامی به سرویس ارسال نمی‌شود.",
+                    text = "آدرس HTTPS کنترل‌پلین تنظیم نشده است. یک‌بار آدرس سرویس را ذخیره کنید تا ثبت‌نام با کد دعوت بدون فایل کانفیگ انجام شود.",
                     color = Warning,
                 )
+                OutlinedTextField(
+                    value = serviceUrlDraft,
+                    onValueChange = onServiceUrlChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("آدرس سرویس ZEUS (HTTPS)") },
+                    placeholder = { Text("https://api.example.com") },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    shape = RoundedCornerShape(13.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Primary,
+                        unfocusedBorderColor = DividerColor,
+                        focusedLabelColor = Primary,
+                        unfocusedLabelColor = MutedText,
+                        cursorColor = Primary,
+                    ),
+                )
+                Button(
+                    onClick = onSaveServiceUrl,
+                    enabled = serviceUrlDraft.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = MainText),
+                ) {
+                    Text("ذخیره آدرس سرویس")
+                }
+                if (serviceUrlMessage.isNotBlank()) {
+                    InlineNotice(
+                        text = serviceUrlMessage,
+                        color = if (serviceUrlMessage.startsWith("آدرس سرویس ذخیره")) Positive else Warning,
+                    )
+                }
             }
 
             if (!customerSignedIn && !showInviteFallback && !hasPendingInviteEnrollment) {
@@ -1485,7 +1618,7 @@ private fun ProfileSetupCard(
             if (authMessage.isNotBlank()) {
                 InlineNotice(
                     text = authMessage,
-                    color = if (customerSignedIn) Positive else Warning,
+                    color = if (noticeIsPositive(customerSignedIn)) Positive else Warning,
                 )
             }
 
@@ -1533,15 +1666,17 @@ private fun ProfileSetupCard(
         }
 
         if (enrollmentMessage.isNotBlank()) {
+            // Success styling follows profileSaved state, not localized message text.
             InlineNotice(
                 text = enrollmentMessage,
-                color = if (enrollmentMessage.contains("ثبت شد") || enrollmentMessage.contains("ذخیره")) Positive else Warning,
+                color = if (noticeIsPositive(profileSaved)) Positive else Warning,
             )
         }
         if (profileMessage.isNotBlank()) {
+            // Success styling follows profileSaved state, not localized message text.
             InlineNotice(
                 text = profileMessage,
-                color = if (profileMessage.contains("ذخیره") || profileMessage.contains("معتبر")) Positive else Warning,
+                color = if (noticeIsPositive(profileSaved)) Positive else Warning,
             )
         }
     }
@@ -1623,7 +1758,7 @@ private fun CustomerAccountCard(
                 Text(if (authBusy) "در حال آماده‌سازی..." else "ورود / ساخت حساب", fontWeight = FontWeight.Bold)
             }
         }
-        if (authMessage.isNotBlank()) InlineNotice(authMessage, if (signedIn) Positive else Warning)
+        if (authMessage.isNotBlank()) InlineNotice(authMessage, if (noticeIsPositive(signedIn)) Positive else Warning)
         Row(verticalAlignment = Alignment.CenterVertically) {
             StatusPill(if (profileSaved) Positive else Warning, if (profileSaved) "PROFILE READY" else "NO PROFILE")
             Spacer(Modifier.width(9.dp))

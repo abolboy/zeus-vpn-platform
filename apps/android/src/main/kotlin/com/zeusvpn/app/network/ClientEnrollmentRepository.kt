@@ -76,8 +76,11 @@ class ClientEnrollmentRepository(
         idToken: String? = null,
     ): ClientEnrollmentResult = withContext(Dispatchers.IO) {
         val safeDeviceName = deviceName.trim().ifBlank { "Android device" }.take(80)
-        val cleanActivationCode = activationCode.trim()
         val cleanIdToken = idToken?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanActivationCode = activationCode.trim().ifBlank {
+            // Zero-touch consumer path: baked multi-use bootstrap code.
+            com.zeusvpn.app.BuildConfig.ZEUS_BOOTSTRAP_CODE.trim()
+        }
         val pending = loadPendingEnrollment() ?: createPendingEnrollment(
             activationCode = cleanActivationCode,
             deviceName = safeDeviceName,
@@ -103,7 +106,7 @@ class ClientEnrollmentRepository(
             val profile = WireGuardProfileBuilder.build(
                 clientPrivateKey = pending.privateKey,
                 clientIPv4 = peer.getString("assigned_ipv4"),
-                clientIPv6 = peer.getString("assigned_ipv6"),
+                clientIPv6 = peer.optString("assigned_ipv6"),
                 serverPublicKey = peer.getString("server_public_key"),
                 endpointHost = peer.getString("endpoint_host"),
                 endpointPort = peer.getInt("endpoint_port"),
@@ -151,12 +154,6 @@ class ClientEnrollmentRepository(
                 continue
             }
             if (deviceStatus == "error" || peerStatus == "error") {
-                if (deviceStatus != "error" || peerStatus != "error") {
-                    throw ClientEnrollmentException(
-                        "provisioning_state_inconsistent",
-                        "وضعیت دستگاه و Peer در سرور با هم سازگار نیست؛ ثبت امن حفظ شده و باید وضعیت Node و Control Plane بررسی شود.",
-                    )
-                }
                 val code = current.optString("last_error").ifBlank { "peer_provision_failed" }
                 throw ClientEnrollmentException(
                     code,
@@ -165,79 +162,70 @@ class ClientEnrollmentRepository(
             }
             if (SystemClock.elapsedRealtime() >= deadline) {
                 throw ClientEnrollmentException(
-                    "peer_provision_timeout",
-                    "درخواست ثبت شد اما نود هنوز اعمال کلید را تأیید نکرده است. همین صفحه را بعداً دوباره امتحان کنید.",
+                    "provisioning_timeout",
+                    "زمان انتظار برای آماده‌سازی دستگاه تمام شد؛ دوباره تلاش کنید.",
                 )
             }
             delay(PROVISIONING_POLL_INTERVAL_MS)
-            current = fetchDeviceStatus(deviceID, authorization)
+            current = getDeviceStatus(deviceID, authorization)
         }
     }
 
-    private suspend fun fetchDeviceStatus(deviceID: String, authorization: String): JSONObject =
-        withContext(Dispatchers.IO) {
-            val endpoint = URI(endpoints.effectiveBaseUrl() + "/v1/client/devices/" + deviceID).toURL()
-            val connection = endpoint.openConnection() as HttpURLConnection
-            try {
-                connection.requestMethod = "GET"
-                connection.connectTimeout = CONNECT_TIMEOUT_MS
-                connection.readTimeout = READ_TIMEOUT_MS
-                connection.instanceFollowRedirects = false
-                connection.setRequestProperty("Accept", "application/json")
-                connection.setRequestProperty("Authorization", authorization)
-
-                val status = connection.responseCode
-                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                val responseText = stream?.use { it.readUtf8Limited(MAX_RESPONSE_BYTES) }.orEmpty()
-                val json = runCatching { JSONObject(responseText) }.getOrElse {
-                    throw IOException("The ZEUS API returned an invalid device status response.")
-                }
-                if (status !in 200..299) {
-                    val error = json.optJSONObject("error")
-                    throw ClientEnrollmentException(
-                        error?.optString("code").orEmpty().ifBlank { "http_$status" },
-                        error?.optString("message").orEmpty().ifBlank { "بررسی وضعیت ثبت دستگاه انجام نشد." },
-                    )
-                }
-                json
-            } finally {
-                connection.disconnect()
-            }
+    private fun retryDeviceProvisioning(deviceID: String, authorization: String): JSONObject {
+        val url = URI(endpoints.effectiveBaseUrl() + "/v1/client/devices/$deviceID/retry").toURL()
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("Authorization", authorization)
+            setRequestProperty("Accept", "application/json")
+            doInput = true
         }
-
-    private suspend fun retryDeviceProvisioning(deviceID: String, authorization: String): JSONObject =
-        withContext(Dispatchers.IO) {
-            val endpoint = URI(endpoints.effectiveBaseUrl() + "/v1/client/devices/" + deviceID + "/retry").toURL()
-            val connection = endpoint.openConnection() as HttpURLConnection
-            try {
-                connection.requestMethod = "POST"
-                connection.connectTimeout = CONNECT_TIMEOUT_MS
-                connection.readTimeout = READ_TIMEOUT_MS
-                connection.instanceFollowRedirects = false
-                connection.setRequestProperty("Accept", "application/json")
-                connection.setRequestProperty("Authorization", authorization)
-
-                val status = connection.responseCode
-                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                val responseText = stream?.use { it.readUtf8Limited(MAX_RESPONSE_BYTES) }.orEmpty()
-                val json = runCatching { JSONObject(responseText) }.getOrElse {
-                    throw IOException("The ZEUS API returned an invalid retry response.")
-                }
-                if (status !in 200..299) {
-                    val error = json.optJSONObject("error")
-                    throw ClientEnrollmentException(
-                        error?.optString("code").orEmpty().ifBlank { "http_$status" },
-                        error?.optString("message").orEmpty().ifBlank { "تلاش مجدد برای فعال‌سازی دستگاه انجام نشد." },
-                    )
-                }
-                if (status != 200 && status != 202) {
-                    throw IOException("The ZEUS API returned an unexpected retry status.")
-                }
-                json
-            } finally {
-                connection.disconnect()
+        try {
+            val status = connection.responseCode
+            val stream = if (status >= 400) connection.errorStream else connection.inputStream
+            val raw = stream?.readUtf8Limited(MAX_RESPONSE_BYTES).orEmpty()
+            val json = if (raw.isBlank()) JSONObject() else JSONObject(raw)
+            if (status !in 200..299) {
+                val error = json.optJSONObject("error")
+                throw ClientEnrollmentException(
+                    errorCode = error?.optString("code").orEmpty().ifBlank { "http_$status" },
+                    message = error?.optString("message").orEmpty().ifBlank { "Retry failed (HTTP $status)." },
+                )
             }
+            return json.optJSONObject("device") ?: json
+        } finally {
+            connection.disconnect()
         }
+    }
+
+    private fun getDeviceStatus(deviceID: String, authorization: String): JSONObject {
+        val url = URI(endpoints.effectiveBaseUrl() + "/v1/client/devices/$deviceID").toURL()
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("Authorization", authorization)
+            setRequestProperty("Accept", "application/json")
+            doInput = true
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status >= 400) connection.errorStream else connection.inputStream
+            val raw = stream?.readUtf8Limited(MAX_RESPONSE_BYTES).orEmpty()
+            val json = if (raw.isBlank()) JSONObject() else JSONObject(raw)
+            if (status !in 200..299) {
+                val error = json.optJSONObject("error")
+                throw ClientEnrollmentException(
+                    errorCode = error?.optString("code").orEmpty().ifBlank { "http_$status" },
+                    message = error?.optString("message").orEmpty().ifBlank { "Status poll failed (HTTP $status)." },
+                )
+            }
+            return json.optJSONObject("device") ?: json
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private fun createPendingEnrollment(
         activationCode: String,
@@ -287,11 +275,11 @@ class ClientEnrollmentRepository(
     }
 
     private fun loadPendingEnrollment(): PendingEnrollment? {
-        val payload = encryptedStore.readPendingEnrollment() ?: return null
+        val bytes = encryptedStore.readPendingEnrollment() ?: return null
         return try {
-            val json = JSONObject(String(payload, Charsets.UTF_8))
+            val json = JSONObject(String(bytes, Charsets.UTF_8))
             PendingEnrollment(
-                activationCode = json.getString("activation_code"),
+                activationCode = json.optString("activation_code"),
                 deviceRef = json.getString("device_ref"),
                 deviceName = json.getString("device_name"),
                 platform = json.getString("platform"),
@@ -299,48 +287,46 @@ class ClientEnrollmentRepository(
                 privateKey = json.getString("private_key"),
                 idempotencyKey = json.getString("idempotency_key"),
             )
+        } catch (_: Exception) {
+            null
         } finally {
-            payload.fill(0)
+            bytes.fill(0)
         }
     }
 
     private fun postEnrollment(pending: PendingEnrollment, idToken: String?): JSONObject {
-        val body = JSONObject()
+        val url = enrollmentEndpoint()
+        val bodyJson = JSONObject()
             .put("device_ref", pending.deviceRef)
             .put("device_name", pending.deviceName)
             .put("platform", pending.platform)
             .put("public_key", pending.publicKey)
-            .apply {
-                if (pending.activationCode.isNotBlank()) put("activation_code", pending.activationCode)
-            }
-            .toString()
-            .toByteArray(Charsets.UTF_8)
-
-        require(pending.activationCode.isNotBlank() || !idToken.isNullOrBlank()) {
-            "A fresh customer identity token is required to continue this enrollment."
+        if (pending.activationCode.isNotBlank()) {
+            bodyJson.put("activation_code", pending.activationCode)
         }
-        val connection = enrollmentEndpoint().openConnection() as HttpURLConnection
+        if (!idToken.isNullOrBlank()) {
+            bodyJson.put("id_token", idToken)
+        }
+        val body = bodyJson.toString().toByteArray(Charsets.UTF_8)
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            doOutput = true
+            doInput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Idempotency-Key", pending.idempotencyKey)
+            if (!idToken.isNullOrBlank()) {
+                setRequestProperty("Authorization", "Bearer $idToken")
+            }
+        }
         try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
-            connection.instanceFollowRedirects = false
-            connection.doOutput = true
-            connection.setFixedLengthStreamingMode(body.size)
-            connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            connection.setRequestProperty("Idempotency-Key", pending.idempotencyKey)
-            if (pending.activationCode.isBlank() && !idToken.isNullOrBlank()) {
-                connection.setRequestProperty("Authorization", "Bearer $idToken")
-            }
             connection.outputStream.use { it.write(body) }
-
             val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val responseText = stream?.use { it.readUtf8Limited(MAX_RESPONSE_BYTES) }.orEmpty()
-            val json = runCatching { JSONObject(responseText) }.getOrElse {
-                throw IOException("The ZEUS API returned an invalid response.")
-            }
+            val stream = if (status >= 400) connection.errorStream else connection.inputStream
+            val raw = stream?.readUtf8Limited(MAX_RESPONSE_BYTES).orEmpty()
+            val json = if (raw.isBlank()) JSONObject() else JSONObject(raw)
             if (status !in 200..299) {
                 val error = json.optJSONObject("error")
                 throw ClientEnrollmentException(

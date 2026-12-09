@@ -437,27 +437,13 @@ fun ZeusDashboard() {
 
     val enrollDevice: () -> Unit = {
         if (!enrollment.isConfigured) {
-            enrollmentMessage = "دریافت خودکار تا زمان تنظیم نشانی HTTPS کنترل‌پلین فعال نمی‌شود."
+            enrollmentMessage = "سرویس هنوز پیکربندی نشده است."
         } else if (profileSaved) {
-            enrollmentMessage = "پروفایل فعلی روی این گوشی وجود دارد."
+            enrollmentMessage = "پروفایل اتصال از قبل آماده است."
         } else if (hasPendingEnrollment && pendingInviteEnrollment) {
             scope.launch { performEnrollment(null, "") }
-        } else if (customerSignedIn) {
-            scope.launch {
-                try {
-                    val idToken = identity.freshIdToken()
-                    performEnrollment(idToken, "")
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    customerSignedIn = identity.hasStoredSession()
-                    authMessage = error.message ?: "نشست حساب منقضی شده است؛ دوباره وارد شوید."
-                }
-            }
-        } else if (activationCodeDraft.isBlank()) {
-            // Zero-touch: embedded bootstrap code, user never types it.
-            scope.launch { performEnrollment(null, BuildConfig.ZEUS_BOOTSTRAP_CODE) }
         } else {
-            scope.launch { performEnrollment(null, activationCodeDraft) }
+            scope.launch { performEnrollment(null, BuildConfig.ZEUS_BOOTSTRAP_CODE) }
         }
     }
 
@@ -507,24 +493,15 @@ fun ZeusDashboard() {
             }
             !enrollment.isConfigured -> {
                 connectAfterProvisioning = false
-                enrollmentMessage = "دریافت خودکار هنوز فعال نیست؛ نشانی HTTPS کنترل‌پلین باید در نسخهٔ برنامه تنظیم شود."
+                enrollmentMessage = "سرویس هنوز پیکربندی نشده است."
             }
             enrollmentBusy -> {
                 connectAfterProvisioning = true
-                enrollmentMessage = "درخواست دریافت پروفایل در حال انجام است؛ پس از تکمیل، اتصال آغاز می‌شود."
-            }
-            identity.isConfigured && !customerSignedIn && !pendingInviteEnrollment &&
-                activationCodeDraft.isBlank() -> {
-                connectAfterProvisioning = true
-                startCustomerSignIn()
-            }
-            customerSignedIn || pendingInviteEnrollment || activationCodeDraft.isNotBlank() -> {
-                connectAfterProvisioning = true
-                enrollDevice()
+                enrollmentMessage = "در حال آماده‌سازی اتصال امن..."
             }
             else -> {
-                connectAfterProvisioning = false
-                enrollDevice()
+                connectAfterProvisioning = true
+                scope.launch { performEnrollment(null, BuildConfig.ZEUS_BOOTSTRAP_CODE) }
             }
         }
     }
@@ -1440,9 +1417,9 @@ private fun ProfileSetupCard(
 ) {
     PanelCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("راه‌اندازی اتصال", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("اتصال امن ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
-                "ثبت دستگاه و دریافت پروفایل به‌صورت خودکار؛ بدون فایل کانفیگ و بدون نمایش کلید خصوصی.",
+                "با یک لمس متصل شوید. کلیدها روی همین گوشی ساخته می‌شوند و پروفایل به‌صورت رمزگذاری‌شده ذخیره می‌گردد.",
                 color = SecondaryText,
                 style = MaterialTheme.typography.bodySmall,
                 lineHeight = 19.sp,
@@ -1580,13 +1557,13 @@ private fun ProfileSetupCard(
                 }
             }
 
-            if (!customerSignedIn && !showInviteFallback && !hasPendingInviteEnrollment) {
+            if (false && !customerSignedIn && !showInviteFallback && !hasPendingInviteEnrollment) {
                 TextButton(onClick = onToggleInviteFallback, modifier = Modifier.align(Alignment.Start)) {
                     Text("کد دعوت یک‌بارمصرف دارم", color = SecondaryText)
                 }
             }
 
-            if (showInviteFallback && !customerSignedIn && !hasPendingInviteEnrollment) {
+            if (false && showInviteFallback && !customerSignedIn && !hasPendingInviteEnrollment) {
                 OutlinedTextField(
                     value = activationCode,
                     onValueChange = onActivationCodeChange,

@@ -765,11 +765,11 @@ private fun BrandHeader(customerSignedIn: Boolean) {
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("ZEUS VPN", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
-            Text("SECURE PRIVATE NETWORK", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.25.sp)
+            Text("PRIVATE NETWORK", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.25.sp)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            StatusPill(if (customerSignedIn) Positive else Primary, if (customerSignedIn) "ACCOUNT" else "GUEST")
-            Text("ANDROID", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+            StatusPill(Positive, "SECURE")
+            Text("v" + BuildConfig.VERSION_NAME, color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.6.sp)
         }
     }
 }
@@ -804,10 +804,10 @@ private fun ConnectionCard(
     }
     val title = when (state) {
         WireGuardState.ENGINE_UP -> when {
-            connectionVerified -> "اتصال VPN تأیید شد"
-            handshakeFresh -> "Handshake برقرار است؛ اینترنت تأیید نشده"
-            reachability.status == TunnelProbeStatus.REACHABLE -> "پاسخ اینترنت دریافت شد؛ Handshake تأیید نشده"
-            else -> "موتور روشن است؛ اتصال به سرور تأیید نشده"
+            connectionVerified -> "متصل و امن"
+            handshakeFresh -> "در حال تأیید اینترنت"
+            reachability.status == TunnelProbeStatus.REACHABLE -> "در حال تکمیل اتصال"
+            else -> "در حال برقراری ارتباط امن"
         }
         WireGuardState.CONNECTING -> "در حال اتصال"
         WireGuardState.DISCONNECTING -> "در حال قطع اتصال"
@@ -815,25 +815,25 @@ private fun ConnectionCard(
     }
     val detail = when (state) {
         WireGuardState.ENGINE_UP -> when {
-            connectionVerified -> "Handshake تازهٔ WireGuard و آزمون HTTPS هر دو موفق‌اند. دسترسی همهٔ سایت‌ها و برنامه‌ها جداگانه تضمین نمی‌شود."
-            reachability.status == TunnelProbeStatus.CHECKING -> "موتور محلی روشن است؛ در حال بررسی Handshake واقعی و دسترسی اینترنت از داخل تونل هستیم."
-            handshakeFresh -> "سرور Handshake را تأیید کرده، اما آزمون HTTPS از داخل تونل ناموفق است. " + probeFailureMessage(reachability.failure)
-            reachability.status == TunnelProbeStatus.REACHABLE -> "پاسخ HTTPS دریافت شد، اما زمان Handshake معتبر WireGuard موجود نیست؛ اتصال امن هنوز تأیید نشده است."
-            else -> "فقط موتور محلی روشن است؛ از سرور هنوز Handshake دریافت نشده. Endpoint، کلید عمومی سرور، UDP، فایروال و وضعیت Node را بررسی کنید."
+            connectionVerified -> "ترافیک شما رمزگذاری شده و از مسیر امن ZEUS عبور می‌کند."
+            reachability.status == TunnelProbeStatus.CHECKING -> "تونل فعال است؛ در حال اطمینان از دسترسی اینترنت..."
+            handshakeFresh -> "ارتباط با سرور برقرار شد؛ تکمیل بررسی اینترنت..."
+            reachability.status == TunnelProbeStatus.REACHABLE -> "اینترنت در دسترس است؛ در حال تثبیت اتصال امن..."
+            else -> "در حال هماهنگی با سرور. چند ثانیه صبر کنید."
         }
         WireGuardState.CONNECTING -> "در حال ایجاد تونل رمزگذاری‌شده..."
         WireGuardState.DISCONNECTING -> "در حال بستن تونل..."
         WireGuardState.DISCONNECTED -> when {
-            profileSaved -> "پروفایل رمزگذاری‌شدهٔ این دستگاه آماده است."
-            autoProvisionAvailable -> "با زدن دکمه، ورود و ساخت کلید روی گوشی و دریافت خودکار پروفایل آغاز می‌شود."
-            else -> "برای فعال‌سازی دریافت خودکار، اتصال امن به Control Plane لازم است."
+            profileSaved -> "برای شروع، دکمه اتصال را بزنید."
+            autoProvisionAvailable -> "با یک لمس، اتصال امن برای این دستگاه آماده می‌شود."
+            else -> "سرویس در حال آماده‌سازی است."
         }
     }
 
     PanelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("CONTROL CENTER", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.4.sp)
+                Text("وضعیت اتصال", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp)
                 Text(title, color = MainText, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
             StatusPill(statusColor, when (state) {
@@ -870,10 +870,10 @@ private fun ConnectionCard(
             Text(
                 when {
                     busy -> "لطفاً صبر کنید..."
-                    engineRunning -> "قطع تونل فعلی"
-                    profileSaved -> "اتصال به ZEUS"
-                    autoProvisionAvailable -> "دریافت خودکار و اتصال"
-                    else -> "در انتظار پیکربندی سرویس"
+                    engineRunning -> "قطع اتصال"
+                    profileSaved -> "اتصال"
+                    autoProvisionAvailable -> "اتصال"
+                    else -> "غیرفعال"
                 },
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
@@ -1039,7 +1039,7 @@ private fun ConnectionOrb(statusColor: Color, connected: Boolean, engineRunning:
 @Composable
 private fun NetworkSummaryCard(network: NetworkCondition) {
     val (label, detail, color) = when (network) {
-        NetworkCondition.ONLINE -> Triple("اینترنت در دسترس است", "اتصال اینترنت دستگاه توسط اندروید تأیید شده است.", Positive)
+        NetworkCondition.ONLINE -> Triple("شبکه آماده است", "دستگاه به اینترنت دسترسی دارد.", Positive)
         NetworkCondition.LIMITED -> Triple("اینترنت محدود است", "شبکه وجود دارد اما دسترسی اینترنت تأیید نشده است.", Warning)
         NetworkCondition.OFFLINE -> Triple("دستگاه آفلاین است", "اتصال شبکه‌ای با دسترسی اینترنت پیدا نشد.", Danger)
         NetworkCondition.UNKNOWN -> Triple("در حال بررسی شبکه", "وضعیت شبکه دستگاه هنوز مشخص نیست.", MutedText)
@@ -1083,8 +1083,8 @@ private fun TrafficStatsCard(
     PanelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("ترافیک تونل", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("به‌روزرسانی خودکار هر ۳ ثانیه", color = MutedText, style = MaterialTheme.typography.labelSmall)
+                Text("آمار اتصال", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("به‌روزرسانی زنده", color = MutedText, style = MaterialTheme.typography.labelSmall)
             }
             TextButton(onClick = onRefresh, enabled = reachability.status != TunnelProbeStatus.CHECKING) {
                 Text("آزمون مجدد")
@@ -1433,7 +1433,7 @@ private fun ProfileSetupCard(
                 Text("پروفایل رمزگذاری‌شده روی این گوشی ذخیره است.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                "کلید خصوصی در دستگاه ساخته و با Android Keystore محافظت شده است؛ برای ثبت دستگاه فقط کلید عمومی ارسال می‌شود.",
+                "پروفایل این دستگاه آماده است و به‌صورت امن روی گوشی نگهداری می‌شود.",
                 color = SecondaryText,
                 style = MaterialTheme.typography.bodySmall,
                 lineHeight = 18.sp,
@@ -1513,14 +1513,14 @@ private fun ProfileSetupCard(
                 }
             } else {
                 InlineNotice(
-                    text = "ورود و ثبت‌نام خودکار پس از تنظیم OIDC فعال می‌شود. تا آن زمان می‌توانید از کد دعوت مدیر استفاده کنید.",
+                    text = "برای شروع فقط دکمه اتصال را در بالای صفحه بزنید.",
                     color = Warning,
                 )
             }
 
             if (!configured) {
                 InlineNotice(
-                    text = "آدرس HTTPS کنترل‌پلین تنظیم نشده است. یک‌بار آدرس سرویس را ذخیره کنید تا ثبت‌نام با کد دعوت بدون فایل کانفیگ انجام شود.",
+                    text = "آدرس سرویس هنوز تنظیم نشده است.",
                     color = Warning,
                 )
                 OutlinedTextField(

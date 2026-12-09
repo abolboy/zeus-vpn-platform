@@ -37,6 +37,8 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -88,17 +90,19 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val AppBackground = Color(0xFF080F1C)
-private val Panel = Color(0xFF111C2D)
-private val PanelRaised = Color(0xFF1A2A42)
-private val Primary = Color(0xFF638DFF)
-private val Positive = Color(0xFF47D8B0)
-private val Warning = Color(0xFFE6B566)
-private val Danger = Color(0xFFE17E88)
-private val MainText = Color(0xFFF2F5F9)
-private val SecondaryText = Color(0xFFA7B5C8)
-private val MutedText = Color(0xFF74849B)
-private val DividerColor = Color(0xFF2A394E)
+private val AppBackground = Color(0xFF05070B)
+private val Panel = Color(0xFF0E1218)
+private val PanelRaised = Color(0xFF161C26)
+private val Primary = Color(0xFF00E5FF)
+private val Positive = Color(0xFF2EE6A6)
+private val Warning = Color(0xFFFFC857)
+private val Danger = Color(0xFFFF5C7A)
+private val MainText = Color(0xFFE8EEF7)
+private val SecondaryText = Color(0xFF9AA6B8)
+private val MutedText = Color(0xFF6B778A)
+private val DividerColor = Color(0xFF243041)
+private val Silver = Color(0xFFB8C0CC)
+private val GraphiteGlow = Color(0xFF1A2332)
 
 @Composable
 fun ZeusDashboard() {
@@ -532,11 +536,12 @@ fun ZeusDashboard() {
         }
     }
 
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     Scaffold(
         containerColor = AppBackground,
         bottomBar = {
             NavigationBar(
-                containerColor = Color(0xFF0D1727),
+                containerColor = Color(0xFF080B11),
                 contentColor = SecondaryText,
                 tonalElevation = 0.dp,
             ) {
@@ -587,7 +592,7 @@ fun ZeusDashboard() {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFF101C30), AppBackground, Color(0xFF080D17)),
+                        listOf(Color(0xFF0B1018), AppBackground, Color(0xFF03050A)),
                     ),
                 )
                 .padding(insets),
@@ -613,6 +618,17 @@ fun ZeusDashboard() {
                             reachability = tunnelReachability,
                             onConnect = requestWireGuardConnection,
                             onDisconnect = disconnectWireGuard,
+                        )
+                        SmartMetricsRow(
+                            state = wireGuardState,
+                            stats = trafficStats,
+                            reachability = tunnelReachability,
+                            connectionVerified = isTunnelConnectionVerified(
+                                engineRunning = wireGuardState == WireGuardState.ENGINE_UP,
+                                latestHandshakeEpochMillis = trafficStats.latestHandshakeEpochMillis,
+                                nowEpochMillis = System.currentTimeMillis(),
+                                httpsProbeSucceeded = tunnelReachability.status == TunnelProbeStatus.REACHABLE,
+                            ),
                         )
                         if (wireGuardState == WireGuardState.ENGINE_UP) {
                             TrafficStatsCard(trafficStats, tunnelReachability) { manualProbeRequest += 1 }
@@ -744,6 +760,7 @@ fun ZeusDashboard() {
             }
         }
     }
+    }
 }
 
 @Composable
@@ -764,8 +781,8 @@ private fun BrandHeader(customerSignedIn: Boolean) {
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("ZEUS VPN", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
-            Text("PRIVATE NETWORK", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.25.sp)
+            Text("ZEUS", color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
+            Text("SECURE LAYER", color = Primary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             StatusPill(Positive, "SECURE")
@@ -1663,7 +1680,7 @@ private fun ProfileSetupCard(
 @Composable
 private fun SmartRoutingCard() {
     PanelCard {
-        Text("مسیر هوشمند سرور", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("لایه مسیریابی", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
             "برای هر دستگاه، کنترل‌پلین یک نود سالم و آنلاین را بر اساس ظرفیت آزاد انتخاب می‌کند. این نسخه هنوز فهرست عمومی منطقه‌ها و انتخاب دستی سرور را منتشر نمی‌کند؛ بنابراین موقعیت ساختگی نمایش داده نمی‌شود.",
             color = SecondaryText,
@@ -1671,7 +1688,7 @@ private fun SmartRoutingCard() {
             lineHeight = 21.sp,
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatusPill(Positive, "AUTO ROUTE")
+            StatusPill(Positive, "AUTO MESH")
             Text("انتخاب بر مبنای سلامت و ظرفیت نود", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
         }
         HorizontalDivider(color = DividerColor)
@@ -1703,7 +1720,7 @@ private fun CustomerAccountCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("حساب ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("هویت ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(if (signedIn) "نشست تأییدشده روی این دستگاه" else "برای دریافت و مدیریت اتصال وارد شوید", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
             }
             StatusPill(if (signedIn) Positive else MutedText, if (signedIn) "ACTIVE" else "GUEST")
@@ -1974,20 +1991,111 @@ private fun SplitTunnelDialog(
     )
 }
 
+
+@Composable
+private fun SmartMetricsRow(
+    state: WireGuardState,
+    stats: WireGuardTrafficStats,
+    reachability: TunnelConnectivityResult,
+    connectionVerified: Boolean,
+) {
+    val engineUp = state == WireGuardState.ENGINE_UP
+    val securityLabel = when {
+        connectionVerified -> "امن"
+        engineUp -> "در حال تأیید"
+        else -> "آماده"
+    }
+    val securityColor = when {
+        connectionVerified -> Positive
+        engineUp -> Warning
+        else -> Silver
+    }
+    val usage = formatTrafficBytes(stats.receivedBytes + stats.sentBytes)
+    val tunnelLabel = if (stats.latestHandshakeEpochMillis > 0L) "فعال" else "—"
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "امنیت", value = securityLabel, accent = securityColor)
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "وضعیت", value = if (engineUp) "آنلاین" else "آفلاین", accent = if (engineUp) Primary else MutedText)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "ترافیک", value = usage, accent = Silver)
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "تونل", value = tunnelLabel, accent = if (engineUp) Primary else MutedText)
+        }
+    }
+}
+
+@Composable
+private fun SmartMetricTile(
+    modifier: Modifier,
+    title: String,
+    value: String,
+    accent: Color,
+) {
+    Column(
+        modifier
+            .background(
+                brush = Brush.verticalGradient(listOf(PanelRaised, Panel)),
+                shape = RoundedCornerShape(18.dp),
+            )
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.8.sp)
+        Text(value, color = MainText, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(
+                    Brush.horizontalGradient(listOf(accent.copy(alpha = 0.05f), accent, accent.copy(alpha = 0.05f))),
+                    RoundedCornerShape(99.dp),
+                ),
+        )
+    }
+}
+
 @Composable
 private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DividerColor.copy(alpha = 0.75f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Primary.copy(alpha = 0.22f),
+                        Silver.copy(alpha = 0.10f),
+                        DividerColor.copy(alpha = 0.55f),
+                    ),
+                ),
+                shape = RoundedCornerShape(22.dp),
+            ),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.92f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(17.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+        Box {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                GraphiteGlow.copy(alpha = 0.55f),
+                                Color.Transparent,
+                                Primary.copy(alpha = 0.04f),
+                            ),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
+            )
+        }
     }
 }
 

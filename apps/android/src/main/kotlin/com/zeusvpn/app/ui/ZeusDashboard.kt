@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.zeusvpn.app.R
 import com.zeusvpn.app.data.ServiceEndpointRepository
 import com.zeusvpn.app.data.SettingsRepository
+import com.zeusvpn.app.BuildConfig
 import com.zeusvpn.app.network.ClientEnrollmentException
 import com.zeusvpn.app.network.ClientEnrollmentRepository
 import com.zeusvpn.app.network.CustomerIdentityRepository
@@ -453,8 +454,8 @@ fun ZeusDashboard() {
                 }
             }
         } else if (activationCodeDraft.isBlank()) {
-            showInviteFallback = true
-            enrollmentMessage = "برای دریافت خودکار، وارد حساب شوید؛ یا کد دعوت یک‌بارمصرف را وارد کنید."
+            // Zero-touch: embedded bootstrap code, user never types it.
+            scope.launch { performEnrollment(null, BuildConfig.ZEUS_BOOTSTRAP_CODE) }
         } else {
             scope.launch { performEnrollment(null, activationCodeDraft) }
         }

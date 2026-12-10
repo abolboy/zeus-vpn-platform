@@ -1774,7 +1774,7 @@ private fun CustomerAccountCard(
             Surface(shape = RoundedCornerShape(14.dp), color = Primary.copy(alpha = 0.15f)) {
                 Icon(Icons.Outlined.Person, contentDescription = null, tint = Primary, modifier = Modifier.padding(13.dp).size(25.dp))
             }
-            Spacer(modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("دستگاه ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(

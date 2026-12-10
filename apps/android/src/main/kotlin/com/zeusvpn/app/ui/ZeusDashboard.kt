@@ -1718,51 +1718,55 @@ private fun CustomerAccountCard(
             Surface(shape = RoundedCornerShape(14.dp), color = Primary.copy(alpha = 0.15f)) {
                 Icon(Icons.Outlined.Person, contentDescription = null, tint = Primary, modifier = Modifier.padding(13.dp).size(25.dp))
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("هویت ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(if (signedIn) "نشست تأییدشده روی این دستگاه" else "برای دریافت و مدیریت اتصال وارد شوید", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                Text("دستگاه ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    if (profileSaved) "پروفایل امن روی این گوشی آماده است."
+                    else "برای اتصال فقط از صفحه خانه دکمه اتصال را بزنید.",
+                    color = SecondaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-            StatusPill(if (signedIn) Positive else MutedText, if (signedIn) "ACTIVE" else "GUEST")
+            StatusPill(
+                if (profileSaved) Positive else Primary,
+                if (profileSaved) "READY" else "LOCAL",
+            )
         }
+        Text(
+            "این نسخه بدون ورود ابری کار می‌کند. پروفایل با یک لمس ساخته و روی دستگاه نگهداری می‌شود.",
+            color = SecondaryText,
+            style = MaterialTheme.typography.bodySmall,
+            lineHeight = 19.sp,
+        )
         if (signedIn) {
-            Text(
-                "حساب با ارائه‌دهندهٔ هویت تأیید شده است. نشست روی دستگاه به‌صورت رمزگذاری‌شده نگهداری می‌شود.",
-                color = SecondaryText,
-                style = MaterialTheme.typography.bodySmall,
-                lineHeight = 19.sp,
-            )
-            Button(onClick = onSignOut, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = MainText)) {
-                Text("خروج امن از حساب")
-            }
-        } else {
-            Text(
-                if (identityConfigured) "ورود و ساخت حساب در مرورگر امن ارائه‌دهندهٔ هویت انجام می‌شود." else "برای فعال‌کردن ثبت‌نام عمومی، OIDC باید در نسخهٔ ساخت و کنترل‌پلین تنظیم شود.",
-                color = SecondaryText,
-                style = MaterialTheme.typography.bodySmall,
-                lineHeight = 19.sp,
-            )
             Button(
-                onClick = onSignIn,
-                enabled = identityConfigured && !authBusy,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                onClick = onSignOut,
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = MainText),
             ) {
-                Text(if (authBusy) "در حال آماده‌سازی..." else "ورود / ساخت حساب", fontWeight = FontWeight.Bold)
+                Text("خروج از نشست ابری")
             }
         }
-        if (authMessage.isNotBlank()) InlineNotice(authMessage, if (noticeIsPositive(signedIn)) Positive else Warning)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill(if (profileSaved) Positive else Warning, if (profileSaved) "PROFILE READY" else "NO PROFILE")
-            Spacer(Modifier.width(9.dp))
-            Text(if (profileSaved) "پروفایل روی گوشی ذخیره شده است." else "پس از ورود، به خانه بروید و دستگاه را ثبت کنید.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+        if (authMessage.isNotBlank()) {
+            InlineNotice(authMessage, if (noticeIsPositive(signedIn)) Positive else Warning)
         }
         if (!profileSaved) {
-            TextButton(onClick = onGoHome, modifier = Modifier.align(Alignment.End)) {
-                Text("رفتن به راه‌اندازی اتصال", color = Primary)
+            Button(
+                onClick = onGoHome,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Color.Black),
+            ) {
+                Text("رفتن به اتصال", fontWeight = FontWeight.Bold)
             }
+        } else {
+            Text("از خانه می‌توانید وصل یا قطع کنید.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+        }
+        // Keep parameters used for future OIDC without showing dead UI.
+        if (false && identityConfigured) {
+            Button(onClick = onSignIn, enabled = !authBusy) { Text("ورود") }
         }
     }
 }

@@ -222,7 +222,7 @@ jobs:
           echo "Installing target APK: $target_apk"
           adb install -r "$target_apk"
           fixture_path="$(adb shell pm path com.zeusvpn.visibilityfixture | tr -d '\r')"
-          target_path="$(adb shell pm path com.zeusvpn.app.diagnostics | tr -d '\r')"
+          target_path="$(adb shell pm path com.zeusvpn.app.pro | tr -d '\r')"
           test -n "$fixture_path"
           test -n "$target_path"
           echo "Installed fixture: $fixture_path"
@@ -238,7 +238,7 @@ jobs:
           echo "Installing instrumentation APK: $android_test_apk"
           adb install -r "$android_test_apk"
           set -o pipefail
-          adb shell am instrument -w -e class com.zeusvpn.app.vpn.PackageVisibilityInstrumentedTest com.zeusvpn.app.diagnostics.test/androidx.test.runner.AndroidJUnitRunner | tee zeus-instrumentation.log
+          adb shell am instrument -w -e class com.zeusvpn.app.vpn.PackageVisibilityInstrumentedTest com.zeusvpn.app.pro.test/androidx.test.runner.AndroidJUnitRunner | tee zeus-instrumentation.log
           grep -Fq 'OK (1 test)' zeus-instrumentation.log
       - name: Upload emulator diagnostics on failure
         if: failure()

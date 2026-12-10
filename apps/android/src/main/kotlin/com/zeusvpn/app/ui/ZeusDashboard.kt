@@ -93,22 +93,22 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val AppBackground = Color(0xFF02040A)
-private val Panel = Color(0xFF070B14)
-private val PanelRaised = Color(0xFF0C1220)
-private val Primary = Color(0xFF00F6FF)
-private val NeonMagenta = Color(0xFFFF2BD6)
-private val NeonViolet = Color(0xFF8B5CFF)
-private val Positive = Color(0xFF39FFB6)
-private val Warning = Color(0xFFFFD166)
-private val Danger = Color(0xFFFF3D71)
-private val MainText = Color(0xFFF2F7FF)
-private val SecondaryText = Color(0xFF9EB6D4)
-private val MutedText = Color(0xFF6E86A8)
-private val DividerColor = Color(0xFF1B2A44)
-private val Silver = Color(0xFFC5D4EE)
-private val GraphiteGlow = Color(0xFF101A2E)
-private val NeonGrid = Color(0xFF0A1A2F)
+private val AppBackground = Color(0xFF0E0D0C)
+private val Panel = Color(0xFF1A1917)
+private val PanelRaised = Color(0xFF23211E)
+private val Primary = Color(0xFFD8B97A)
+private val NeonMagenta = Color(0xFFE9C987)
+private val NeonViolet = Color(0xFFD9C7A6)
+private val Positive = Color(0xFF4FCB86)
+private val Warning = Color(0xFFE2B866)
+private val Danger = Color(0xFFE0675E)
+private val MainText = Color(0xFFF3EDE2)
+private val SecondaryText = Color(0xFFB3AA9C)
+private val MutedText = Color(0xFF6F685E)
+private val DividerColor = Color(0x33F3EDE2)
+private val Silver = Color(0xFFC9B48A)
+private val GraphiteGlow = Color(0xFF131210)
+private val NeonGrid = Color(0xFF16151A)
 
 @Composable
 fun ZeusDashboard() {
@@ -563,47 +563,7 @@ fun ZeusDashboard() {
                         unselectedIconColor = MutedText,
                         unselectedTextColor = MutedText,
                     ),
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Outlined.Dns, contentDescription = "وضعیت") },
-                    label = { Text("وضعیت") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Primary,
-                        selectedTextColor = MainText,
-                        indicatorColor = Primary.copy(alpha = 0.13f),
-                        unselectedIconColor = MutedText,
-                        unselectedTextColor = MutedText,
-                    ),
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Outlined.Tune, contentDescription = "تنظیمات") },
-                    label = { Text("تنظیمات") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Primary,
-                        selectedTextColor = MainText,
-                        indicatorColor = Primary.copy(alpha = 0.13f),
-                        unselectedIconColor = MutedText,
-                        unselectedTextColor = MutedText,
-                    ),
-                )
-            }
-        },
-    ) { insets ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF050818),
-                            AppBackground,
-                            Color(0xFF0A0520),
-                            Color(0xFF010208),
-                        ),
+                ),
                     ),
                 )
                 .padding(insets),
@@ -703,20 +663,7 @@ fun ZeusDashboard() {
                             lineHeight = 18.sp,
                         )
                     }
-                    1 -> {
-                        LiveStatusCard(
-                            state = wireGuardState,
-                            profileSaved = profileSaved,
-                            network = network,
-                            stats = trafficStats,
-                            reachability = tunnelReachability,
-                        )
-                        if (wireGuardState == WireGuardState.ENGINE_UP) {
-                            TrafficStatsCard(trafficStats, tunnelReachability) { manualProbeRequest += 1 }
-                        }
-                    }
                     else -> {
-                        // Account/OIDC card removed for zero-touch release UI
                         SettingsCard(
                             enabled = autoReconnect,
                             onEnabledChange = { enabled ->
@@ -1910,6 +1857,7 @@ private fun SettingsCard(
     onEnabledChange: (Boolean) -> Unit,
     splitTunnelPolicy: SplitTunnelPolicy,
     onEditSplitTunnel: () -> Unit,
+    onApplyIranPreset: () -> Unit,
 ) {
     val context = LocalContext.current
     val powerManager = remember(context) {
@@ -1969,6 +1917,14 @@ private fun SettingsCard(
         ) {
             Text("مدیریت برنامه‌ها و حالت تونل")
         }
+        OutlinedButton(
+            onClick = onApplyIranPreset,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(13.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Primary.copy(alpha = 0.35f)),
+        ) {
+            Text("خودکار: برنامه‌های ایرانی خارج از VPN")
+        }
         HorizontalDivider(color = DividerColor)
         Text("بهینه‌سازی باتری", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
@@ -2008,6 +1964,35 @@ private fun SettingsCard(
     }
 }
 
+
+private object IranianAppPackages {
+    /** Common Iranian banking / local services — excluded from VPN so they stay reachable. */
+    val KNOWN: Set<String> = setOf(
+        "com.farsitel.bazaar",
+        "com.myket",
+        "ir.mservices.bank",
+        "com.sibche.aspardproject.app",
+        "cab.snapp.passenger",
+        "cab.snapp.driver",
+        "com.digikala.android",
+        "com.digikala.digikala",
+        "com.torob",
+        "ir.divar",
+        "com.aparat",
+        "com.tebyan.android.tnews",
+        "ir.nasim",
+        "org.telegram.messenger",
+        "org.telegram.plus",
+        "com.whatsapp",
+        "com.instagram.android",
+        "com.samanpr.blu",
+        "com.bmi.android.mobilebanking",
+        "com.mobile.android.formobilebanking",
+        "com.latam.android.persianbank",
+        "ir.shaparak.softpos",
+        "com.asan.pardakht",
+    )
+}
 
 private data class SplitTunnelNotice(val message: String, val isSuccess: Boolean)
 
@@ -2248,19 +2233,18 @@ private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .border(
-                width = 1.5.dp,
+                width = 1.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        Primary.copy(alpha = 0.75f),
-                        NeonViolet.copy(alpha = 0.45f),
-                        NeonMagenta.copy(alpha = 0.55f),
-                        Primary.copy(alpha = 0.25f),
+                        Primary.copy(alpha = 0.28f),
+                        Color(0x1FF3EDE2),
+                        Primary.copy(alpha = 0.12f),
                     ),
                 ),
                 shape = RoundedCornerShape(22.dp),
             ),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.88f)),
+        colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.94f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
         Box {

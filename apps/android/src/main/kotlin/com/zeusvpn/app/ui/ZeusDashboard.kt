@@ -564,8 +564,8 @@ fun ZeusDashboard() {
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Outlined.Dns, contentDescription = "مسیر سرور") },
-                    label = { Text("سرورها") },
+                    icon = { Icon(Icons.Outlined.Dns, contentDescription = "وضعیت") },
+                    label = { Text("وضعیت") },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Primary,
                         selectedTextColor = MainText,
@@ -622,21 +622,20 @@ fun ZeusDashboard() {
                             onConnect = requestWireGuardConnection,
                             onDisconnect = disconnectWireGuard,
                         )
-                        SmartMetricsRow(
-                            state = wireGuardState,
-                            stats = trafficStats,
-                            reachability = tunnelReachability,
-                            connectionVerified = isTunnelConnectionVerified(
-                                engineRunning = wireGuardState == WireGuardState.ENGINE_UP,
-                                latestHandshakeEpochMillis = trafficStats.latestHandshakeEpochMillis,
-                                nowEpochMillis = System.currentTimeMillis(),
-                                httpsProbeSucceeded = tunnelReachability.status == TunnelProbeStatus.REACHABLE,
-                            ),
-                        )
                         if (wireGuardState == WireGuardState.ENGINE_UP) {
+                            SmartMetricsRow(
+                                state = wireGuardState,
+                                stats = trafficStats,
+                                reachability = tunnelReachability,
+                                connectionVerified = isTunnelConnectionVerified(
+                                    engineRunning = true,
+                                    latestHandshakeEpochMillis = trafficStats.latestHandshakeEpochMillis,
+                                    nowEpochMillis = System.currentTimeMillis(),
+                                    httpsProbeSucceeded = tunnelReachability.status == TunnelProbeStatus.REACHABLE,
+                                ),
+                            )
                             TrafficStatsCard(trafficStats, tunnelReachability) { manualProbeRequest += 1 }
                         }
-                        NetworkSummaryCard(network)
                         if (showAdvancedImport) {
                         ProfileSetupCard(
                             configured = enrollment.isConfigured,
@@ -697,15 +696,15 @@ fun ZeusDashboard() {
                         )
                     }
                     1 -> {
-                        SmartRoutingCard()
-                        NetworkSummaryCard(network)
+                        LiveStatusCard(
+                            state = wireGuardState,
+                            profileSaved = profileSaved,
+                            network = network,
+                            stats = trafficStats,
+                            reachability = tunnelReachability,
+                        )
                         if (wireGuardState == WireGuardState.ENGINE_UP) {
                             TrafficStatsCard(trafficStats, tunnelReachability) { manualProbeRequest += 1 }
-                        } else {
-                            PanelCard {
-                                Text("آمار زنده پس از فعال‌شدن تونل نمایش داده می‌شود.", color = SecondaryText,
-                                    style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
-                            }
                         }
                     }
                     else -> {
@@ -838,7 +837,7 @@ private fun ConnectionCard(
         WireGuardState.DISCONNECTING -> "در حال بستن تونل..."
         WireGuardState.DISCONNECTED -> when {
             profileSaved -> "برای شروع، دکمه اتصال را بزنید."
-            autoProvisionAvailable -> "با یک لمس، اتصال امن برای این دستگاه آماده می‌شود."
+            autoProvisionAvailable -> "برای شروع فقط اتصال را بزنید."
             else -> "سرویس در حال آماده‌سازی است."
         }
     }
@@ -886,14 +885,22 @@ private fun ConnectionCard(
         Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             ConnectionOrb(statusColor, connectionVerified, engineRunning, busy)
         }
-        ConnectionVerificationStrip(
-            engineRunning = engineRunning,
-            handshakeFresh = handshakeFresh,
-            httpsReachable = reachability.status == TunnelProbeStatus.REACHABLE,
-            httpsChecking = reachability.status == TunnelProbeStatus.CHECKING,
+        if (engineRunning || busy) {
+            ConnectionVerificationStrip(
+                engineRunning = engineRunning,
+                handshakeFresh = handshakeFresh,
+                httpsReachable = reachability.status == TunnelProbeStatus.REACHABLE,
+                httpsChecking = reachability.status == TunnelProbeStatus.CHECKING,
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+        Text(
+            detail,
+            modifier = Modifier.fillMaxWidth(),
+            color = SecondaryText,
+            style = MaterialTheme.typography.bodyMedium,
+            lineHeight = 21.sp,
         )
-        Spacer(Modifier.height(10.dp))
-        Text(detail, modifier = Modifier.fillMaxWidth(), color = SecondaryText, style = MaterialTheme.typography.bodyMedium, lineHeight = 21.sp)
         Button(
             onClick = if (engineRunning) onDisconnect else onConnect,
             enabled = !busy && (engineRunning || profileSaved || autoProvisionAvailable),
@@ -1737,28 +1744,77 @@ private fun ProfileSetupCard(
 }
 
 @Composable
-private fun SmartRoutingCard() {
+private fun LiveStatusCard(
+    state: WireGuardState,
+    profileSaved: Boolean,
+    network: NetworkCondition,
+    stats: WireGuardTrafficStats,
+    reachability: TunnelConnectivityResult,
+) {
+    val engineUp = state == WireGuardState.ENGINE_UP
+    val netLabel = when (network) {
+        NetworkCondition.ONLINE -> "آنلاین"
+        NetworkCondition.LIMITED -> "محدود"
+        NetworkCondition.OFFLINE -> "آفلاین"
+        else -> "نامشخص"
+    }
+    val netColor = when (network) {
+        NetworkCondition.ONLINE -> Positive
+        NetworkCondition.LIMITED -> Warning
+        NetworkCondition.OFFLINE -> Danger
+        else -> MutedText
+    }
+    val tunnelLabel = when (state) {
+        WireGuardState.ENGINE_UP -> "فعال"
+        WireGuardState.CONNECTING -> "در حال اتصال"
+        WireGuardState.DISCONNECTING -> "قطع شدن"
+        WireGuardState.DISCONNECTED -> "خاموش"
+    }
     PanelCard {
-        Text("لایه مسیریابی", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(
-            "برای هر دستگاه، کنترل‌پلین یک نود سالم و آنلاین را بر اساس ظرفیت آزاد انتخاب می‌کند. این نسخه هنوز فهرست عمومی منطقه‌ها و انتخاب دستی سرور را منتشر نمی‌کند؛ بنابراین موقعیت ساختگی نمایش داده نمی‌شود.",
-            color = SecondaryText,
-            style = MaterialTheme.typography.bodyMedium,
-            lineHeight = 21.sp,
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatusPill(Positive, "AUTO MESH")
-            Text("انتخاب بر مبنای سلامت و ظرفیت نود", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+        Text("وضعیت لحظه‌ای", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusPill(netColor, "شبکه " + netLabel)
+            StatusPill(if (engineUp) Positive else MutedText, "تونل " + tunnelLabel)
+            StatusPill(if (profileSaved) Positive else Warning, if (profileSaved) "پروفایل" else "بدون پروفایل")
         }
         HorizontalDivider(color = DividerColor)
-        Text("پروفایل این دستگاه", color = MainText, fontWeight = FontWeight.SemiBold)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("ارسال", color = MutedText, style = MaterialTheme.typography.labelSmall)
+                Text(formatTrafficBytes(stats.txBytes), color = MainText, fontWeight = FontWeight.SemiBold)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("دریافت", color = MutedText, style = MaterialTheme.typography.labelSmall)
+                Text(formatTrafficBytes(stats.rxBytes), color = MainText, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        HorizontalDivider(color = DividerColor)
         Text(
-            "آدرس، کلید عمومی سرور و محدوده‌های IPv4/IPv6 پس از ثبت دستگاه از سرویس دریافت می‌شوند؛ نیازی به واردکردن فایل کانفیگ نیست.",
+            if (engineUp) {
+                when (reachability.status) {
+                    TunnelProbeStatus.REACHABLE -> "مسیر اینترنت از داخل تونل تأیید شد."
+                    TunnelProbeStatus.CHECKING -> "در حال بررسی دسترسی اینترنت..."
+                    else -> "تونل روشن است؛ تأیید HTTPS هنوز کامل نشده."
+                }
+            } else {
+                "برای دیدن آمار زنده، از خانه وصل شوید."
+            },
             color = SecondaryText,
-            style = MaterialTheme.typography.bodySmall,
-            lineHeight = 19.sp,
+            style = MaterialTheme.typography.bodyMedium,
+            lineHeight = 20.sp,
         )
     }
+}
+
+@Composable
+private fun SmartRoutingCard() {
+    LiveStatusCard(
+        state = WireGuardState.DISCONNECTED,
+        profileSaved = false,
+        network = NetworkCondition.UNKNOWN,
+        stats = WireGuardTrafficStats.EMPTY,
+        reachability = TunnelConnectivityResult.IDLE,
+    )
 }
 
 @Composable

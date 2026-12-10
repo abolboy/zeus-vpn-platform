@@ -17,8 +17,8 @@ android {
         applicationId = "com.zeusvpn.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.2.3"
+        versionCode = 11
+        versionName = "0.3.0"
         manifestPlaceholders["appAuthRedirectScheme"] = "com.zeusvpn.app"
         buildConfigField("String", "ZEUS_API_BASE_URL", "\"$zeusApiBaseUrl\"")
         buildConfigField("String", "ZEUS_OIDC_ISSUER", "\"$zeusOidcIssuer\"")
@@ -28,8 +28,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        // Keep this diagnostics APK installable beside an earlier .debug build.
-        debug { applicationIdSuffix = ".diagnostics"; versionNameSuffix = "-diagnostics" }
+        // Side-by-side install with any older .diagnostics build; clean product name.
+        debug { applicationIdSuffix = ".pro"; versionNameSuffix = "" }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

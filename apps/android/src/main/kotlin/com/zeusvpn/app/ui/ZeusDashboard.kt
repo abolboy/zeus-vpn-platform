@@ -547,7 +547,7 @@ fun ZeusDashboard() {
         containerColor = AppBackground,
         bottomBar = {
             NavigationBar(
-                containerColor = Color(0xFF080B11),
+                containerColor = Color(0xFF12110F),
                 contentColor = SecondaryText,
                 tonalElevation = 0.dp,
             ) {
@@ -563,7 +563,29 @@ fun ZeusDashboard() {
                         unselectedIconColor = MutedText,
                         unselectedTextColor = MutedText,
                     ),
-                ),
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.Outlined.Tune, contentDescription = "تنظیمات") },
+                    label = { Text("تنظیمات") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Primary,
+                        selectedTextColor = MainText,
+                        indicatorColor = Primary.copy(alpha = 0.13f),
+                        unselectedIconColor = MutedText,
+                        unselectedTextColor = MutedText,
+                    ),
+                )
+            }
+        },
+    ) { insets ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF12110F), AppBackground, Color(0xFF0A0908)),
                     ),
                 )
                 .padding(insets),
@@ -671,6 +693,30 @@ fun ZeusDashboard() {
                             },
                             splitTunnelPolicy = splitTunnelPolicy,
                             onEditSplitTunnel = { showSplitTunnelDialog = true },
+                            onApplyIranPreset = {
+                                val installed = installedApps.map { it.packageName }.toSet()
+                                val matched = IranianAppPackages.KNOWN.intersect(installed)
+                                val policy = SplitTunnelPolicy(
+                                    mode = SplitTunnelMode.EXCLUDE_SELECTED,
+                                    packageNames = matched.ifEmpty { IranianAppPackages.KNOWN },
+                                )
+                                scope.launch {
+                                    try {
+                                        settings.setSplitTunnelPolicy(policy)
+                                        splitTunnelNotice = SplitTunnelNotice(
+                                            message = "برنامه‌های ایرانی از VPN خارج شدند (" + policy.packageNames.size + " مورد).",
+                                            isSuccess = true,
+                                        )
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        splitTunnelNotice = SplitTunnelNotice(
+                                            message = "اعمال پیش‌فرض ایرانی انجام نشد.",
+                                            isSuccess = false,
+                                        )
+                                    }
+                                }
+                            },
                         )
                         splitTunnelNotice?.takeIf { it.message.isNotBlank() }?.let { notice ->
                             InlineNotice(notice.message, if (noticeIsPositive(notice.isSuccess)) Positive else Warning)

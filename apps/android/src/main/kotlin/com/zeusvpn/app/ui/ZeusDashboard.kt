@@ -129,7 +129,7 @@ fun ZeusDashboard() {
     var wireGuardMessage by remember { mutableStateOf("") }
     var profileSetupMessage by remember { mutableStateOf("") }
     var profileImportBusy by remember { mutableStateOf(false) }
-    var showAdvancedImport by remember { mutableStateOf(false) }
+    var showAdvancedImport by remember { mutableStateOf(false) } // release: conf import hidden by default
     var showInviteFallback by remember { mutableStateOf(false) }
     var customerSignedIn by remember { mutableStateOf(identity.hasStoredSession()) }
     var authBusy by remember { mutableStateOf(false) }
@@ -574,8 +574,8 @@ fun ZeusDashboard() {
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Outlined.Person, contentDescription = "حساب") },
-                    label = { Text("حساب") },
+                    icon = { Icon(Icons.Outlined.Tune, contentDescription = "تنظیمات") },
+                    label = { Text("تنظیمات") },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Primary,
                         selectedTextColor = MainText,
@@ -634,6 +634,7 @@ fun ZeusDashboard() {
                             TrafficStatsCard(trafficStats, tunnelReachability) { manualProbeRequest += 1 }
                         }
                         NetworkSummaryCard(network)
+                        if (showAdvancedImport) {
                         ProfileSetupCard(
                             configured = enrollment.isConfigured,
                             identityConfigured = identity.isConfigured,
@@ -683,6 +684,7 @@ fun ZeusDashboard() {
                                 }
                             },
                         )
+                        }
                         Text(
                             stringResource(R.string.disclaimer),
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -704,16 +706,7 @@ fun ZeusDashboard() {
                         }
                     }
                     else -> {
-                        CustomerAccountCard(
-                            identityConfigured = identity.isConfigured,
-                            signedIn = customerSignedIn,
-                            authBusy = authBusy,
-                            authMessage = authMessage,
-                            onSignIn = startCustomerSignIn,
-                            onSignOut = signOutCustomer,
-                            profileSaved = profileSaved,
-                            onGoHome = { selectedTab = 0 },
-                        )
+                        // Account/OIDC card removed for zero-touch release UI
                         SettingsCard(
                             enabled = autoReconnect,
                             onEnabledChange = { enabled ->
@@ -2177,11 +2170,12 @@ private fun formatTrafficBytes(bytes: Long): String {
         value /= 1024.0
         unitIndex++
     }
-    return if (unitIndex == 0) {
+    val raw = if (unitIndex == 0) {
         value.toLong().toString() + " " + units[unitIndex]
     } else {
         String.format(Locale.US, "%.1f %s", value, units[unitIndex])
     }
+    return "‎" + raw
 }
 
 private fun elapsedSince(epochMillis: Long): String {

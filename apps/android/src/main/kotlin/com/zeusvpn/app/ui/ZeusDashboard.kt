@@ -93,19 +93,22 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val AppBackground = Color(0xFF05070B)
-private val Panel = Color(0xFF0E1218)
-private val PanelRaised = Color(0xFF161C26)
-private val Primary = Color(0xFF00E5FF)
-private val Positive = Color(0xFF2EE6A6)
-private val Warning = Color(0xFFFFC857)
-private val Danger = Color(0xFFFF5C7A)
-private val MainText = Color(0xFFE8EEF7)
-private val SecondaryText = Color(0xFF9AA6B8)
-private val MutedText = Color(0xFF6B778A)
-private val DividerColor = Color(0xFF243041)
-private val Silver = Color(0xFFB8C0CC)
-private val GraphiteGlow = Color(0xFF1A2332)
+private val AppBackground = Color(0xFF02040A)
+private val Panel = Color(0xFF070B14)
+private val PanelRaised = Color(0xFF0C1220)
+private val Primary = Color(0xFF00F6FF)
+private val NeonMagenta = Color(0xFFFF2BD6)
+private val NeonViolet = Color(0xFF8B5CFF)
+private val Positive = Color(0xFF39FFB6)
+private val Warning = Color(0xFFFFD166)
+private val Danger = Color(0xFFFF3D71)
+private val MainText = Color(0xFFF2F7FF)
+private val SecondaryText = Color(0xFF9EB6D4)
+private val MutedText = Color(0xFF6E86A8)
+private val DividerColor = Color(0xFF1B2A44)
+private val Silver = Color(0xFFC5D4EE)
+private val GraphiteGlow = Color(0xFF101A2E)
+private val NeonGrid = Color(0xFF0A1A2F)
 
 @Composable
 fun ZeusDashboard() {
@@ -595,7 +598,12 @@ fun ZeusDashboard() {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFF0B1018), AppBackground, Color(0xFF03050A)),
+                        listOf(
+                            Color(0xFF050818),
+                            AppBackground,
+                            Color(0xFF0A0520),
+                            Color(0xFF010208),
+                        ),
                     ),
                 )
                 .padding(insets),
@@ -765,18 +773,28 @@ private fun BrandHeader(customerSignedIn: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.size(48.dp),
-            shape = RoundedCornerShape(15.dp),
-            color = Primary.copy(alpha = 0.17f),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Primary.copy(alpha = 0.42f)),
+            modifier = Modifier
+                .size(52.dp)
+                .border(
+                    width = 1.5.dp,
+                    brush = Brush.linearGradient(listOf(Primary, NeonMagenta, NeonViolet)),
+                    shape = RoundedCornerShape(16.dp),
+                ),
+            shape = RoundedCornerShape(16.dp),
+            color = Primary.copy(alpha = 0.12f),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.background(
+                    Brush.radialGradient(listOf(Primary.copy(alpha = 0.22f), Color.Transparent)),
+                ),
+            ) {
                 Icon(Icons.Outlined.Shield, contentDescription = null, tint = Primary, modifier = Modifier.size(28.dp))
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("ZEUS", color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
+            Text("ZEUS", color = Primary, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
             Text("SECURE LAYER", color = Primary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2230,18 +2248,19 @@ private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .border(
-                width = 1.dp,
+                width = 1.5.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        Primary.copy(alpha = 0.22f),
-                        Silver.copy(alpha = 0.10f),
-                        DividerColor.copy(alpha = 0.55f),
+                        Primary.copy(alpha = 0.75f),
+                        NeonViolet.copy(alpha = 0.45f),
+                        NeonMagenta.copy(alpha = 0.55f),
+                        Primary.copy(alpha = 0.25f),
                     ),
                 ),
                 shape = RoundedCornerShape(22.dp),
             ),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.92f)),
+        colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.88f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
         Box {

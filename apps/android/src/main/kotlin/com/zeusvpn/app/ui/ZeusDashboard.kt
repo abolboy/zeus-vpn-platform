@@ -1781,11 +1781,11 @@ private fun LiveStatusCard(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("ارسال", color = MutedText, style = MaterialTheme.typography.labelSmall)
-                Text(formatTrafficBytes(stats.txBytes), color = MainText, fontWeight = FontWeight.SemiBold)
+                Text(formatTrafficBytes(stats.sentBytes), color = MainText, fontWeight = FontWeight.SemiBold)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("دریافت", color = MutedText, style = MaterialTheme.typography.labelSmall)
-                Text(formatTrafficBytes(stats.rxBytes), color = MainText, fontWeight = FontWeight.SemiBold)
+                Text(formatTrafficBytes(stats.receivedBytes), color = MainText, fontWeight = FontWeight.SemiBold)
             }
         }
         HorizontalDivider(color = DividerColor)

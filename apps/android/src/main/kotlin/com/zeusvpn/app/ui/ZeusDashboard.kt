@@ -12,6 +12,7 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -847,6 +848,26 @@ private fun ConnectionCard(
         }
     }
 
+
+    var sessionSeconds by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(engineRunning) {
+        if (!engineRunning) {
+            sessionSeconds = 0L
+            return@LaunchedEffect
+        }
+        val started = SystemClock.elapsedRealtime()
+        while (true) {
+            sessionSeconds = ((SystemClock.elapsedRealtime() - started) / 1000L).coerceAtLeast(0L)
+            delay(1_000)
+        }
+    }
+    val sessionLabel = run {
+        val h = sessionSeconds / 3600L
+        val m = (sessionSeconds % 3600L) / 60L
+        val s = sessionSeconds % 60L
+        if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+    }
+
     PanelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -984,37 +1005,72 @@ private fun VerificationChip(label: String, color: Color) {
 private fun ConnectionOrb(statusColor: Color, connected: Boolean, engineRunning: Boolean, busy: Boolean) {
     val pulse = rememberInfiniteTransition(label = "zeus-connection-pulse")
     val scale by pulse.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.035f,
+        initialValue = if (connected) 0.98f else 0.96f,
+        targetValue = if (connected) 1.05f else 1.02f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = if (connected) 1_600 else 2_400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "zeus-pulse-scale",
     )
-    Box(modifier = Modifier.size(186.dp), contentAlignment = Alignment.Center) {
+    val spin by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (busy) 1_100 else 6_500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "zeus-ring-spin",
+    )
+    val halo by pulse.animateFloat(
+        initialValue = 0.08f,
+        targetValue = if (connected || busy) 0.30f else 0.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "zeus-halo",
+    )
+    Box(modifier = Modifier.size(200.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val radius = size.minDimension * 0.47f
-            drawCircle(statusColor.copy(alpha = 0.055f), radius = radius, center = Offset(size.width / 2f, size.height / 2f))
-            drawCircle(statusColor.copy(alpha = 0.16f), radius = radius * 0.87f, center = Offset(size.width / 2f, size.height / 2f), style = Stroke(1.dp.toPx()))
+            val c = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(statusColor.copy(alpha = halo * 0.45f), radius = radius * 1.05f, center = c)
+            drawCircle(statusColor.copy(alpha = 0.14f), radius = radius * 0.88f, center = c, style = Stroke(1.2.dp.toPx()))
             drawArc(
                 brush = Brush.sweepGradient(
-                    listOf(statusColor.copy(alpha = 0.12f), statusColor, Primary.copy(alpha = 0.2f), statusColor.copy(alpha = 0.12f)),
+                    listOf(
+                        statusColor.copy(alpha = 0.05f),
+                        statusColor,
+                        Primary.copy(alpha = 0.55f),
+                        statusColor.copy(alpha = 0.05f),
+                    ),
                 ),
-                startAngle = -90f,
-                sweepAngle = if (connected) 292f else 236f,
+                startAngle = -90f + spin,
+                sweepAngle = if (connected) 300f else if (busy) 120f else 220f,
                 useCenter = false,
-                topLeft = Offset((size.width - radius * 1.62f) / 2f, (size.height - radius * 1.62f) / 2f),
-                size = Size(radius * 1.62f, radius * 1.62f),
-                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                topLeft = Offset((size.width - radius * 1.7f) / 2f, (size.height - radius * 1.7f) / 2f),
+                size = Size(radius * 1.7f, radius * 1.7f),
+                style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round),
             )
+            if (connected) {
+                drawArc(
+                    color = Positive.copy(alpha = 0.35f),
+                    startAngle = 90f - spin * 0.5f,
+                    sweepAngle = 70f,
+                    useCenter = false,
+                    topLeft = Offset((size.width - radius * 1.45f) / 2f, (size.height - radius * 1.45f) / 2f),
+                    size = Size(radius * 1.45f, radius * 1.45f),
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
         }
         Surface(
-            modifier = Modifier.size(128.dp).graphicsLayer {
-                scaleX = if (busy) 1f else scale
-                scaleY = if (busy) 1f else scale
+            modifier = Modifier.size(132.dp).graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             },
-            shape = CircleShape,
+shape = CircleShape,
             color = PanelRaised,
             border = androidx.compose.foundation.BorderStroke(1.dp, statusColor.copy(alpha = 0.35f)),
             shadowElevation = 12.dp,
@@ -2014,8 +2070,22 @@ private fun SmartMetricsRow(
         engineUp -> Warning
         else -> Silver
     }
-    val usage = formatTrafficBytes(stats.receivedBytes + stats.sentBytes)
-    val tunnelLabel = if (stats.latestHandshakeEpochMillis > 0L) "فعال" else "—"
+    val rateSampler = remember { TrafficRateSampler(maxSamples = 12) }
+    var latest by remember { mutableStateOf<TrafficRateSample?>(null) }
+    LaunchedEffect(stats.receivedBytes, stats.sentBytes, engineUp) {
+        if (!engineUp) {
+            latest = null
+            return@LaunchedEffect
+        }
+        val history = rateSampler.addSnapshot(
+            receivedBytes = stats.receivedBytes,
+            sentBytes = stats.sentBytes,
+            timestampMillis = SystemClock.elapsedRealtime(),
+        )
+        latest = history.lastOrNull()
+    }
+    val down = formatThroughputMbps(latest?.downloadBytesPerSecond)
+    val up = formatThroughputMbps(latest?.uploadBytesPerSecond)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2023,8 +2093,8 @@ private fun SmartMetricsRow(
             SmartMetricTile(modifier = Modifier.weight(1f), title = "وضعیت", value = if (engineUp) "آنلاین" else "آفلاین", accent = if (engineUp) Primary else MutedText)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SmartMetricTile(modifier = Modifier.weight(1f), title = "ترافیک", value = usage, accent = Silver)
-            SmartMetricTile(modifier = Modifier.weight(1f), title = "تونل", value = tunnelLabel, accent = if (engineUp) Primary else MutedText)
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "دانلود", value = down, accent = Primary)
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "آپلود", value = up, accent = Silver)
         }
     }
 }

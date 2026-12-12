@@ -17,8 +17,8 @@ android {
         applicationId = "com.zeusvpn.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.3.6"
+        versionCode = 18
+        versionName = "0.4.0"
         manifestPlaceholders["appAuthRedirectScheme"] = "com.zeusvpn.app"
         buildConfigField("String", "ZEUS_API_BASE_URL", "\"$zeusApiBaseUrl\"")
         buildConfigField("String", "ZEUS_OIDC_ISSUER", "\"$zeusOidcIssuer\"")
@@ -55,7 +55,7 @@ dependencies {
     implementation("net.openid:appauth:0.11.1")
     implementation("androidx.compose.material:material-icons-extended")
     // Official embeddable WireGuard userspace tunnel backend.
-    implementation("com.wireguard.android:tunnel:1.0.20260102")
+    implementation("com.zaneschepke:amneziawg-android:2.3.7")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")

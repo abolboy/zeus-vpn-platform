@@ -47,6 +47,15 @@ object WireGuardProfileBuilder {
             Address = $addressLine
             DNS = 1.1.1.1, 1.0.0.1
             MTU = 1280
+            Jc = 4
+            Jmin = 40
+            Jmax = 70
+            S1 = 47
+            S2 = 150
+            H1 = 1123456781
+            H2 = 1123456782
+            H3 = 1123456783
+            H4 = 1123456784
 
             [Peer]
             PublicKey = $serverKey

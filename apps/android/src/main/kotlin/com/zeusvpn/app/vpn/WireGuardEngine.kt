@@ -3,6 +3,7 @@ package com.zeusvpn.app.vpn
 import android.content.Context
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.backend.Tunnel
+import org.amnezia.awg.backend.TunnelActionHandler
 import com.zeusvpn.app.data.EncryptedWireGuardConfigStore
 import com.zeusvpn.app.network.SplitTunnelPolicy
 import com.zeusvpn.app.network.SplitTunnelProfilePolicy
@@ -46,7 +47,13 @@ class WireGuardEngine private constructor(context: Context) {
     val state: StateFlow<WireGuardState> = mutableState
 
     private val backend: GoBackend by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        GoBackend(appContext)
+        val scripts = object : TunnelActionHandler {
+            override fun runPreUp(scripts: Collection<String>) = Unit
+            override fun runPostUp(scripts: Collection<String>) = Unit
+            override fun runPreDown(scripts: Collection<String>) = Unit
+            override fun runPostDown(scripts: Collection<String>) = Unit
+        }
+        GoBackend(appContext, scripts)
     }
 
     private val tunnel = object : Tunnel {
@@ -55,6 +62,10 @@ class WireGuardEngine private constructor(context: Context) {
         override fun onStateChange(newState: Tunnel.State) {
             mutableState.value = newState.toAppState()
         }
+
+        override fun isIpv4ResolutionPreferred(): Boolean = true
+
+        override fun isMetered(): Boolean = false
     }
 
     /**

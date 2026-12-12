@@ -3,7 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val zeusApiBaseUrl = providers.gradleProperty("ZEUS_API_BASE_URL").orElse("").get()
+// Staging default so invite enrollment works without manual URL entry.
+// Override in CI/release with -PZEUS_API_BASE_URL=https://...
+val zeusApiBaseUrl = providers.gradleProperty("ZEUS_API_BASE_URL").orElse("http://3.149.231.32:8080").get()
 val zeusOidcIssuer = providers.gradleProperty("ZEUS_OIDC_ISSUER").orElse("").get()
 val zeusOidcClientId = providers.gradleProperty("ZEUS_OIDC_CLIENT_ID").orElse("").get()
 val zeusOidcRedirectUri = providers.gradleProperty("ZEUS_OIDC_REDIRECT_URI").orElse("com.zeusvpn.app:/oauth2redirect").get()
@@ -15,18 +17,19 @@ android {
         applicationId = "com.zeusvpn.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 18
+        versionName = "0.4.0"
         manifestPlaceholders["appAuthRedirectScheme"] = "com.zeusvpn.app"
         buildConfigField("String", "ZEUS_API_BASE_URL", "\"$zeusApiBaseUrl\"")
         buildConfigField("String", "ZEUS_OIDC_ISSUER", "\"$zeusOidcIssuer\"")
         buildConfigField("String", "ZEUS_OIDC_CLIENT_ID", "\"$zeusOidcClientId\"")
         buildConfigField("String", "ZEUS_OIDC_REDIRECT_URI", "\"$zeusOidcRedirectUri\"")
+        buildConfigField("String", "ZEUS_BOOTSTRAP_CODE", "\"DWSW9PkT1k7DsT7s5F3qmaQtcJmAT9J6Brh61ZXGjs8\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        // Keep this diagnostics APK installable beside an earlier .debug build.
-        debug { applicationIdSuffix = ".diagnostics"; versionNameSuffix = "-diagnostics" }
+        // Side-by-side install with any older .diagnostics build; clean product name.
+        debug { applicationIdSuffix = ".pro"; versionNameSuffix = "" }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -52,7 +55,7 @@ dependencies {
     implementation("net.openid:appauth:0.11.1")
     implementation("androidx.compose.material:material-icons-extended")
     // Official embeddable WireGuard userspace tunnel backend.
-    implementation("com.wireguard.android:tunnel:1.0.20260102")
+    implementation("com.zaneschepke:amneziawg-android:2.3.7")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")

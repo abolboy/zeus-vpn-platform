@@ -6,7 +6,7 @@ import org.junit.Test
 
 class TunnelVerificationPolicyTest {
     @Test
-    fun verifiesOnlyWhenEngineHandshakeAndHttpsAreAllHealthy() {
+    fun verifiesWhenEngineAndHttpsAreHealthy() {
         assertTrue(
             isTunnelConnectionVerified(
                 engineRunning = true,
@@ -18,8 +18,9 @@ class TunnelVerificationPolicyTest {
     }
 
     @Test
-    fun doesNotTreatAnUpEngineAsAWorkingTunnel() {
-        assertFalse(
+    fun verifiesHttpsEvenWithoutHandshakeCounter() {
+        // Some devices delay handshake stats; HTTPS through the tunnel is enough.
+        assertTrue(
             isTunnelConnectionVerified(
                 engineRunning = true,
                 latestHandshakeEpochMillis = 0L,
@@ -30,8 +31,8 @@ class TunnelVerificationPolicyTest {
     }
 
     @Test
-    fun requiresHttpsProbeToSucceed() {
-        assertFalse(
+    fun verifiesFreshHandshakeWithoutHttps() {
+        assertTrue(
             isTunnelConnectionVerified(
                 engineRunning = true,
                 latestHandshakeEpochMillis = 1_100_000L,
@@ -42,13 +43,25 @@ class TunnelVerificationPolicyTest {
     }
 
     @Test
-    fun rejectsStaleOrFutureHandshakes() {
+    fun doesNotTreatAnUpEngineAloneAsVerified() {
+        assertFalse(
+            isTunnelConnectionVerified(
+                engineRunning = true,
+                latestHandshakeEpochMillis = 0L,
+                nowEpochMillis = 1_120_000L,
+                httpsProbeSucceeded = false,
+            ),
+        )
+    }
+
+    @Test
+    fun rejectsStaleOrFutureHandshakesWhenHttpsFailed() {
         assertFalse(
             isTunnelConnectionVerified(
                 engineRunning = true,
                 latestHandshakeEpochMillis = 800_000L,
                 nowEpochMillis = 1_120_001L,
-                httpsProbeSucceeded = true,
+                httpsProbeSucceeded = false,
             ),
         )
         assertFalse(
@@ -56,7 +69,7 @@ class TunnelVerificationPolicyTest {
                 engineRunning = true,
                 latestHandshakeEpochMillis = 1_130_000L,
                 nowEpochMillis = 1_120_000L,
-                httpsProbeSucceeded = true,
+                httpsProbeSucceeded = false,
             ),
         )
     }

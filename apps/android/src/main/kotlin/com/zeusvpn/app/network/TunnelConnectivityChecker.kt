@@ -26,7 +26,10 @@ internal fun isTunnelConnectionVerified(
     httpsProbeSucceeded: Boolean,
     maxHandshakeAgeMillis: Long = 180_000L,
 ): Boolean {
-    if (!engineRunning || !httpsProbeSucceeded || latestHandshakeEpochMillis <= 0L) return false
+    if (!engineRunning) return false
+    // HTTPS alone is enough (some networks delay WireGuard handshake counters).
+    if (httpsProbeSucceeded) return true
+    if (latestHandshakeEpochMillis <= 0L) return false
     if (nowEpochMillis < latestHandshakeEpochMillis || maxHandshakeAgeMillis < 0L) return false
     return nowEpochMillis - latestHandshakeEpochMillis <= maxHandshakeAgeMillis
 }

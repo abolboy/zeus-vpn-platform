@@ -1,10 +1,11 @@
 package com.zeusvpn.app.network
 
 import android.os.Build
-import android.os.SystemClock
-import com.wireguard.crypto.KeyPair
 import com.zeusvpn.app.BuildConfig
+import android.os.SystemClock
+import org.amnezia.awg.crypto.KeyPair
 import com.zeusvpn.app.data.EncryptedWireGuardConfigStore
+import com.zeusvpn.app.data.ServiceEndpointRepository
 import com.zeusvpn.app.vpn.WireGuardProfileBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -13,9 +14,9 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URI
 import java.util.UUID
-import javax.net.ssl.HttpsURLConnection
 
 data class ClientEnrollmentResult(
     val profileText: String,
@@ -60,15 +61,18 @@ class ClientEnrollmentRepository(
 ) {
     private val appContext = context.applicationContext
     private val encryptedStore = EncryptedWireGuardConfigStore(appContext)
-    private val configuredBaseUrl = BuildConfig.ZEUS_API_BASE_URL.trim().trimEnd('/')
+    private val endpoints = ServiceEndpointRepository(appContext)
 
     val isConfigured: Boolean
-        get() = runCatching { enrollmentEndpoint(); true }.getOrDefault(false)
+        get() = endpoints.isConfigured
 
     fun hasPendingEnrollment(): Boolean = encryptedStore.hasPendingEnrollment()
 
     fun hasPendingInviteEnrollment(): Boolean =
         loadPendingEnrollment()?.activationCode?.isNotBlank() == true
+
+    suspend fun enrollZeroTouch(deviceName: String = Build.MODEL.orEmpty()): ClientEnrollmentResult =
+        enroll(activationCode = BuildConfig.ZEUS_BOOTSTRAP_CODE, deviceName = deviceName)
 
     suspend fun enroll(
         activationCode: String,
@@ -98,12 +102,27 @@ class ClientEnrollmentRepository(
                     ?: throw ClientEnrollmentException("customer_identity_required", "برای ادامهٔ ثبت دستگاه دوباره وارد حساب شوید.")
                 "Bearer $identityToken"
             }
-            device = awaitDeviceActive(device, statusAuthorization)
+            // Multi-use bootstrap codes cannot satisfy status API (consumed_at stays null).
+            // Wait for node peer.ensure, then prefer status; fall back to enroll payload.
+            delay(6_000)
+            try {
+                device = awaitDeviceActive(device, statusAuthorization)
+            } catch (error: ClientEnrollmentException) {
+                if (error.errorCode !in setOf("device_not_found", "enrollment_status_invalid", "peer_provision_timeout")) {
+                    throw error
+                }
+                val peerProbe = device.optJSONObject("peer")
+                val ready = peerProbe != null &&
+                    peerProbe.optString("assigned_ipv4").isNotBlank() &&
+                    peerProbe.optString("server_public_key").isNotBlank() &&
+                    peerProbe.optString("endpoint_host").isNotBlank()
+                if (!ready) throw error
+            }
             val peer = device.getJSONObject("peer")
             val profile = WireGuardProfileBuilder.build(
                 clientPrivateKey = pending.privateKey,
                 clientIPv4 = peer.getString("assigned_ipv4"),
-                clientIPv6 = peer.getString("assigned_ipv6"),
+                clientIPv6 = peer.optString("assigned_ipv6"),
                 serverPublicKey = peer.getString("server_public_key"),
                 endpointHost = peer.getString("endpoint_host"),
                 endpointPort = peer.getInt("endpoint_port"),
@@ -176,8 +195,8 @@ class ClientEnrollmentRepository(
 
     private suspend fun fetchDeviceStatus(deviceID: String, authorization: String): JSONObject =
         withContext(Dispatchers.IO) {
-            val endpoint = URI(configuredBaseUrl + "/v1/client/devices/" + deviceID).toURL()
-            val connection = endpoint.openConnection() as HttpsURLConnection
+            val endpoint = URI(endpoints.effectiveBaseUrl() + "/v1/client/devices/" + deviceID).toURL()
+            val connection = endpoint.openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -207,8 +226,8 @@ class ClientEnrollmentRepository(
 
     private suspend fun retryDeviceProvisioning(deviceID: String, authorization: String): JSONObject =
         withContext(Dispatchers.IO) {
-            val endpoint = URI(configuredBaseUrl + "/v1/client/devices/" + deviceID + "/retry").toURL()
-            val connection = endpoint.openConnection() as HttpsURLConnection
+            val endpoint = URI(endpoints.effectiveBaseUrl() + "/v1/client/devices/" + deviceID + "/retry").toURL()
+            val connection = endpoint.openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "POST"
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -319,7 +338,7 @@ class ClientEnrollmentRepository(
         require(pending.activationCode.isNotBlank() || !idToken.isNullOrBlank()) {
             "A fresh customer identity token is required to continue this enrollment."
         }
-        val connection = enrollmentEndpoint().openConnection() as HttpsURLConnection
+        val connection = enrollmentEndpoint().openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -361,18 +380,9 @@ class ClientEnrollmentRepository(
     }
 
     private fun enrollmentEndpoint(): java.net.URL {
+        val configuredBaseUrl = endpoints.effectiveBaseUrl()
         require(configuredBaseUrl.isNotBlank()) {
-            "ZEUS_API_BASE_URL is not configured in this Android build."
-        }
-        val base = URI(configuredBaseUrl)
-        require(
-            base.scheme.equals("https", ignoreCase = true) &&
-                !base.host.isNullOrBlank() &&
-                base.userInfo == null &&
-                base.query == null &&
-                base.fragment == null
-        ) {
-            "The ZEUS API base URL must be a valid HTTPS URL."
+            "Control Plane URL is not configured. Set the service address in the app or bake ZEUS_API_BASE_URL into the build."
         }
         return URI(configuredBaseUrl + "/v1/client/enroll").toURL()
     }

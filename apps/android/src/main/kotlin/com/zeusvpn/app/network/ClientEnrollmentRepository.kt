@@ -3,7 +3,7 @@ package com.zeusvpn.app.network
 import android.os.Build
 import com.zeusvpn.app.BuildConfig
 import android.os.SystemClock
-import com.wireguard.crypto.KeyPair
+import org.amnezia.awg.crypto.KeyPair
 import com.zeusvpn.app.data.EncryptedWireGuardConfigStore
 import com.zeusvpn.app.data.ServiceEndpointRepository
 import com.zeusvpn.app.vpn.WireGuardProfileBuilder

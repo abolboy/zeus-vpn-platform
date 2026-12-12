@@ -1,8 +1,8 @@
 package com.zeusvpn.app.vpn
 
 import android.content.Context
-import com.wireguard.android.backend.GoBackend
-import com.wireguard.android.backend.Tunnel
+import org.amnezia.awg.backend.GoBackend
+import org.amnezia.awg.backend.Tunnel
 import com.zeusvpn.app.data.EncryptedWireGuardConfigStore
 import com.zeusvpn.app.network.SplitTunnelPolicy
 import com.zeusvpn.app.network.SplitTunnelProfilePolicy

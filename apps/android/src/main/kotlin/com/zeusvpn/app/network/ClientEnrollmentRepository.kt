@@ -104,7 +104,7 @@ class ClientEnrollmentRepository(
             }
             // Multi-use bootstrap codes cannot satisfy status API (consumed_at stays null).
             // Wait for node peer.ensure, then prefer status; fall back to enroll payload.
-            delay(6_000)
+            delay(12_000)
             try {
                 device = awaitDeviceActive(device, statusAuthorization)
             } catch (error: ClientEnrollmentException) {
@@ -407,8 +407,8 @@ class ClientEnrollmentRepository(
         const val ACTIVATION_CODE_LENGTH = 43
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 20_000
-        const val PROVISIONING_TIMEOUT_MS = 90_000L
-        const val PROVISIONING_POLL_INTERVAL_MS = 3_000L
+        const val PROVISIONING_TIMEOUT_MS = 180_000L
+        const val PROVISIONING_POLL_INTERVAL_MS = 2_000L
         const val MAX_RESPONSE_BYTES = 32 * 1024
     }
 }

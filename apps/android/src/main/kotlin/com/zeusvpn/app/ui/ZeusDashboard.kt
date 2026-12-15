@@ -169,7 +169,7 @@ fun ZeusDashboard() {
         } else {
             while (true) {
                 runCatching { wireGuard.trafficStats() }.onSuccess { value = it }
-                delay(3_000L)
+                delay(1_000L)
             }
         }
     }

@@ -93,22 +93,22 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val AppBackground = Color(0xFF03050A)
-private val Panel = Color(0xFF0B1018)
-private val PanelRaised = Color(0xFF121A26)
-private val Primary = Color(0xFF00E5C0)
-private val NeonMagenta = Color(0xFF00D4FF)
-private val NeonViolet = Color(0xFF7C6CFF)
-private val Positive = Color(0xFF22F58A)
+private val AppBackground = Color(0xFF05010A)
+private val Panel = Color(0xFF0C0614)
+private val PanelRaised = Color(0xFF140A1F)
+private val Primary = Color(0xFFFF2BD6)
+private val NeonMagenta = Color(0xFFFF2BD6)
+private val NeonViolet = Color(0xFF9B5CFF)
+private val Positive = Color(0xFF00FFC6)
 private val Warning = Color(0xFFFFC14D)
-private val Danger = Color(0xFFFF5C6A)
-private val MainText = Color(0xFFE8EEF7)
-private val SecondaryText = Color(0xFF9AA8BC)
-private val MutedText = Color(0xFF6B7A8F)
-private val DividerColor = Color(0x331AE5C0)
-private val Silver = Color(0xFF8FA3B8)
-private val GraphiteGlow = Color(0xFF05070C)
-private val NeonGrid = Color(0xFF0A1220)
+private val Danger = Color(0xFFFF3B5C)
+private val MainText = Color(0xFFF5ECFF)
+private val SecondaryText = Color(0xFFB9A7D4)
+private val MutedText = Color(0xFF7A6A96)
+private val DividerColor = Color(0x33FF2BD6)
+private val Silver = Color(0xFFC4B5E0)
+private val GraphiteGlow = Color(0xFF0A0312)
+private val NeonGrid = Color(0xFF12081C)
 
 @Composable
 fun ZeusDashboard() {

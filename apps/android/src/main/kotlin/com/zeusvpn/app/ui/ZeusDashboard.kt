@@ -96,6 +96,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import java.util.Locale
+import com.zeusvpn.app.ui.theme.AccentSwatch
+import com.zeusvpn.app.ui.theme.AccentPickerDialog
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val AppBackground = Color(0xFF05010A)
@@ -150,6 +152,8 @@ fun ZeusDashboard() {
     var connectAfterProvisioning by remember { mutableStateOf(false) }
     var pendingResumeAttempted by remember { mutableStateOf(false) }
     var showSplitTunnelDialog by remember { mutableStateOf(false) }
+    var showAccentDialog by remember { mutableStateOf(false) }
+    var accentSwatch by remember { mutableStateOf(AccentSwatch.Magenta) }
     var splitTunnelNotice by remember { mutableStateOf<SplitTunnelNotice?>(null) }
     val enrollmentGate = remember { AtomicBoolean(false) }
 
@@ -721,12 +725,23 @@ fun ZeusDashboard() {
                                         )
                                     }
                                 }
-                            },
+                            },,
+                            onOpenAccentPalette = { showAccentDialog = true }
                         )
                         splitTunnelNotice?.takeIf { it.message.isNotBlank() }?.let { notice ->
                             InlineNotice(notice.message, if (noticeIsPositive(notice.isSuccess)) Positive else Warning)
                         }
                         
+                        if (showAccentDialog) {
+                            AccentPickerDialog(
+                                selected = accentSwatch,
+                                onSelect = { accentSwatch = it },
+                                onDismiss = { showAccentDialog = false },
+                                panelColor = Panel,
+                                textColor = MainText,
+                                mutedColor = SecondaryText,
+                            )
+                        }
                         if (showSplitTunnelDialog) {
                             SplitTunnelDialog(
                                 currentPolicy = splitTunnelPolicy,
@@ -1910,6 +1925,7 @@ private fun SettingsCard(
     splitTunnelPolicy: SplitTunnelPolicy,
     onEditSplitTunnel: () -> Unit,
     onApplyIranPreset: () -> Unit,
+    onOpenAccentPalette: () -> Unit,
 ) {
     val context = LocalContext.current
     val powerManager = remember(context) {
@@ -1977,7 +1993,16 @@ private fun SettingsCard(
         ) {
             Text("خودکار: برنامه‌های ایرانی خارج از VPN")
         }
-                HorizontalDivider(color = DividerColor)
+
+        OutlinedButton(
+            onClick = onOpenAccentPalette,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(13.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Primary.copy(alpha = 0.45f)),
+        ) {
+            Text("پالت رنگی داشبورد")
+        }
+                        HorizontalDivider(color = DividerColor)
         Text("بهینه‌سازی باتری", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
             if (batteryExempt) "محدودیت باتری برای ZEUS غیرفعال است؛ اتصال پایدارتر می‌ماند."

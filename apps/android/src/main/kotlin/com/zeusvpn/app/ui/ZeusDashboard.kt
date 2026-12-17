@@ -90,7 +90,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import java.util.Locale
+import com.zeusvpn.app.ui.theme.AccentSwatch
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val AppBackground = Color(0xFF05010A)
@@ -145,8 +151,11 @@ fun ZeusDashboard() {
     var connectAfterProvisioning by remember { mutableStateOf(false) }
     var pendingResumeAttempted by remember { mutableStateOf(false) }
     var showSplitTunnelDialog by remember { mutableStateOf(false) }
+    var showAccentDialog by remember { mutableStateOf(false) }
+    var accentSwatch by remember { mutableStateOf(AccentSwatch.Magenta) }
     var splitTunnelNotice by remember { mutableStateOf<SplitTunnelNotice?>(null) }
     val enrollmentGate = remember { AtomicBoolean(false) }
+    val AccentPrimary = accentSwatch.color
 
     val network by produceState(NetworkCondition.UNKNOWN, monitor) {
         monitor.observe().collect { value = it }
@@ -721,7 +730,55 @@ fun ZeusDashboard() {
                         splitTunnelNotice?.takeIf { it.message.isNotBlank() }?.let { notice ->
                             InlineNotice(notice.message, if (noticeIsPositive(notice.isSuccess)) Positive else Warning)
                         }
-                        if (showSplitTunnelDialog) {
+                        
+    if (showAccentDialog) {
+        AlertDialog(
+            onDismissRequest = { showAccentDialog = false },
+            title = { Text("پالت رنگی داشبورد", color = MainText) },
+            text = {
+                Column {
+                    Text("حالت روشن / پوسته نئون", color = SecondaryText)
+                    Spacer(Modifier = Modifier.height(12.dp))
+                    val rows = AccentSwatch.entries.chunked(4)
+                    rows.forEach { row ->
+                        Row(Modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            row.forEach { sw ->
+                                val selected = accentSwatch == sw
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .background(sw.color, CircleShape)
+                                        .then(
+                                            if (selected) Modifier.background(Color.Transparent)
+                                            else Modifier
+                                        )
+                                        .clickable { accentSwatch = sw },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) Text("✓", color = Color.Black)
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAccentDialog = false }) {
+                    Text("تأیید", color = AccentPrimary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    accentSwatch = AccentSwatch.Magenta
+                    showAccentDialog = false
+                }) { Text("بازگردانی", color = SecondaryText) }
+            },
+            containerColor = Panel,
+        )
+    }
+
+if (showSplitTunnelDialog) {
                             SplitTunnelDialog(
                                 currentPolicy = splitTunnelPolicy,
                                 applications = installedApps,
@@ -1972,6 +2029,16 @@ private fun SettingsCard(
             Text("خودکار: برنامه‌های ایرانی خارج از VPN")
         }
         HorizontalDivider(color = DividerColor)
+                    // Accent palette picker
+                    Button(
+                        onClick = { showAccentDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary),
+                    ) {
+                        Text("پالت رنگی داشبورد", color = Color.Black)
+                    }
+                    Spacer(Modifier = Modifier.height(12.dp))
+
         Text("بهینه‌سازی باتری", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
             if (batteryExempt) "محدودیت باتری برای ZEUS غیرفعال است؛ اتصال پایدارتر می‌ماند."

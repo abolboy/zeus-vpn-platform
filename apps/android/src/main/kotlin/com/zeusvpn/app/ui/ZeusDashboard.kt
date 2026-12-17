@@ -100,7 +100,11 @@ import com.zeusvpn.app.ui.theme.AccentSwatch
 import com.zeusvpn.app.ui.theme.AccentPickerDialog
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val AppBackground = Color(0xFF05010A)
+private val AppBackground = Color(0xFF0E0420)
+private val BgTop = Color(0xFF21033F)
+private val BgMid = Color(0xFF0E0420)
+private val BgBottom = Color(0xFF160628)
+private val AccentCyan = Color(0xFF22E7FF)
 private val Panel = Color(0xFF0C0614)
 private val PanelRaised = Color(0xFF140A1F)
 private val DefaultPrimary = Color(0xFFFF2BD6)
@@ -560,10 +564,10 @@ fun ZeusDashboard() {
     val accent = LocalZeusAccent.current
 
     Scaffold(
-        containerColor = AppBackground,
+        containerColor = BgMid,
         bottomBar = {
             NavigationBar(
-                containerColor = Color(0xFF12110F),
+                containerColor = Color(0xE618052D),
                 contentColor = SecondaryText,
                 tonalElevation = 0.dp,
             ) {
@@ -817,7 +821,15 @@ private fun BrandHeader(customerSignedIn: Boolean) {
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("ZEUS", color = Primary, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
+            Text(
+                "ZEUS",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    brush = Brush.linearGradient(listOf(Primary, AccentCyan, Primary)),
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.2.sp,
+                    fontSize = 24.sp,
+                ),
+            )
             Text("SECURE LAYER", color = Primary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2326,7 +2338,7 @@ private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
                 width = 1.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        Primary.copy(alpha = 0.28f),
+                        Primary.copy(alpha = 0.55f),
                         Color(0x1FF3EDE2),
                         Primary.copy(alpha = 0.12f),
                     ),

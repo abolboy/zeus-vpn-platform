@@ -725,7 +725,7 @@ fun ZeusDashboard() {
                                         )
                                     }
                                 }
-                            },,
+                            },
                             onOpenAccentPalette = { showAccentDialog = true }
                         )
                         splitTunnelNotice?.takeIf { it.message.isNotBlank() }?.let { notice ->

@@ -22,6 +22,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -96,6 +97,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import java.util.Locale
+import kotlin.math.sin
 import com.zeusvpn.app.ui.theme.AccentSwatch
 import com.zeusvpn.app.ui.theme.AccentPickerDialog
 import java.util.concurrent.atomic.AtomicBoolean
@@ -619,6 +621,7 @@ fun ZeusDashboard() {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 BrandHeader(customerSignedIn)
+                EngineModeRail()
 
                 when (selectedTab) {
                     0 -> {
@@ -645,7 +648,12 @@ fun ZeusDashboard() {
                                 ),
                             )
                             TrafficStatsCard(trafficStats, tunnelReachability) { manualProbeRequest += 1 }
+                            DualTrafficCards(trafficStats)
                         }
+                        DottedNeonWave(
+                            active = wireGuardState == WireGuardState.ENGINE_UP,
+                            accent = LocalZeusAccent.current,
+                        )
                         if (showAdvancedImport) {
                         ProfileSetupCard(
                             configured = enrollment.isConfigured,
@@ -2066,6 +2074,145 @@ private fun SettingsCard(
     }
 }
 
+
+
+
+@Composable
+private fun EngineModeRail() {
+    val accent = LocalZeusAccent.current
+    val modes = listOf("AmneziaWG", "Fast", "Stealth")
+    var selected by remember { mutableStateOf(0) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(listOf(Color(0xE618052D), Color(0xF010061C))),
+                RoundedCornerShape(50),
+            )
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        modes.forEachIndexed { index, label ->
+            val on = selected == index
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) accent.copy(alpha = 0.92f) else Color.Transparent)
+                    .clickable { selected = index }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (on) Color.Black else SecondaryText,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+    }
+    Text(
+        "ریل موتور — ظاهری (موتور واقعی: AmneziaWG)",
+        color = MutedText,
+        style = MaterialTheme.typography.labelSmall,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun DualTrafficCards(stats: WireGuardTrafficStats) {
+    val accent = LocalZeusAccent.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        NeonTrafficTile(
+            modifier = Modifier.weight(1f),
+            title = "دانلود",
+            value = formatTrafficBytes(stats.receivedBytes),
+            accent = accent,
+            symbol = "↓",
+        )
+        NeonTrafficTile(
+            modifier = Modifier.weight(1f),
+            title = "آپلود",
+            value = formatTrafficBytes(stats.sentBytes),
+            accent = Positive,
+            symbol = "↑",
+        )
+    }
+}
+
+@Composable
+private fun NeonTrafficTile(
+    modifier: Modifier,
+    title: String,
+    value: String,
+    accent: Color,
+    symbol: String,
+) {
+    Column(
+        modifier
+            .background(
+                Brush.verticalGradient(listOf(Color(0xE6140824), Color(0xC0130519))),
+                RoundedCornerShape(21.dp),
+            )
+            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(21.dp))
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(symbol, color = accent, fontWeight = FontWeight.Black, fontSize = 18.sp)
+            Text(title, color = AccentCyan, style = MaterialTheme.typography.labelMedium)
+        }
+        Text(value, color = MainText, fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 1)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(
+                    Brush.horizontalGradient(listOf(accent, AccentCyan)),
+                    RoundedCornerShape(99.dp),
+                ),
+        )
+    }
+}
+
+@Composable
+private fun DottedNeonWave(active: Boolean, accent: Color) {
+    val infinite = rememberInfiniteTransition(label = "dotted-wave")
+    val phase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (active) 1600 else 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wave-phase",
+    )
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .padding(vertical = 4.dp),
+    ) {
+        val dots = 28
+        val amp = size.height * if (active) 0.38f else 0.22f
+        val mid = size.height / 2f
+        for (i in 0 until dots) {
+            val x = size.width * (i / (dots - 1f))
+            val y = mid + sin(phase + i * 0.45f) * amp
+            val r = if (active) 3.2f else 2.2f
+            drawCircle(
+                color = accent.copy(alpha = 0.35f + 0.55f * (0.5f + 0.5f * sin(phase + i))),
+                radius = r,
+                center = Offset(x, y),
+            )
+        }
+    }
+}
 
 private object IranianAppPackages {
     /** Common Iranian banking / local services — excluded from VPN so they stay reachable. */

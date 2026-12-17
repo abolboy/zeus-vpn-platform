@@ -559,6 +559,7 @@ fun ZeusDashboard() {
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalZeusAccent provides accentSwatch.color,
     ) {
+    val Primary = LocalZeusAccent.current
     Scaffold(
         containerColor = AppBackground,
         bottomBar = {

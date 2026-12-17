@@ -105,10 +105,7 @@ private val Panel = Color(0xFF0C0614)
 private val PanelRaised = Color(0xFF140A1F)
 private val DefaultPrimary = Color(0xFFFF2BD6)
 private val LocalZeusAccent = staticCompositionLocalOf { DefaultPrimary }
-
-private val Primary: Color
-    @Composable
-    get() = LocalZeusAccent.current
+private val Primary = DefaultPrimary
 private val NeonMagenta = Color(0xFFFF2BD6)
 private val NeonViolet = Color(0xFF9B5CFF)
 private val Positive = Color(0xFF00FFC6)
@@ -161,7 +158,6 @@ fun ZeusDashboard() {
     var accentSwatch by remember { mutableStateOf(AccentSwatch.Magenta) }
     var splitTunnelNotice by remember { mutableStateOf<SplitTunnelNotice?>(null) }
     val enrollmentGate = remember { AtomicBoolean(false) }
-    // accent applied via LocalZeusAccent provider below
 
     val network by produceState(NetworkCondition.UNKNOWN, monitor) {
         monitor.observe().collect { value = it }
@@ -561,6 +557,8 @@ fun ZeusDashboard() {
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalZeusAccent provides accentSwatch.color,
     ) {
+    val accent = LocalZeusAccent.current
+
     Scaffold(
         containerColor = AppBackground,
         bottomBar = {
@@ -791,6 +789,8 @@ fun ZeusDashboard() {
 
 @Composable
 private fun BrandHeader(customerSignedIn: Boolean) {
+    val accent = LocalZeusAccent.current
+    val Primary = accent
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -838,6 +838,8 @@ private fun ConnectionCard(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
+    val accent = LocalZeusAccent.current
+    val Primary = accent
     val engineRunning = state == WireGuardState.ENGINE_UP
     val busy = state == WireGuardState.CONNECTING || state == WireGuardState.DISCONNECTING
     val now = System.currentTimeMillis()
@@ -1535,35 +1537,6 @@ private fun ProfileSetupCard(
     onSaveProfile: () -> Unit,
     onForgetProfile: () -> Unit,
     serviceUrlDraft: String,
-private fun ProfileSetupCard(
-    configured: Boolean,
-    identityConfigured: Boolean,
-    customerSignedIn: Boolean,
-    authBusy: Boolean,
-    authMessage: String,
-    onSignIn: () -> Unit,
-    onSignOut: () -> Unit,
-    profileSaved: Boolean,
-    hasPendingEnrollment: Boolean,
-    hasPendingInviteEnrollment: Boolean,
-    activationCode: String,
-    showInviteFallback: Boolean,
-    enrollmentBusy: Boolean,
-    importBusy: Boolean,
-    enrollmentMessage: String,
-    profileMessage: String,
-    profileDraft: String,
-    showAdvancedImport: Boolean,
-    canForgetProfile: Boolean,
-    onActivationCodeChange: (String) -> Unit,
-    onToggleInviteFallback: () -> Unit,
-    onEnroll: () -> Unit,
-    onChooseFile: () -> Unit,
-    onToggleAdvanced: () -> Unit,
-    onProfileDraftChange: (String) -> Unit,
-    onSaveProfile: () -> Unit,
-    onForgetProfile: () -> Unit,
-    serviceUrlDraft: String,
     serviceUrlMessage: String,
     onServiceUrlChange: (String) -> Unit,
     onSaveServiceUrl: () -> Unit,
@@ -1965,6 +1938,8 @@ private fun SettingsCard(
     onApplyIranPreset: () -> Unit,
     onOpenAccentPalette: () -> Unit,
 ) {
+    val accent = LocalZeusAccent.current
+    val Primary = accent
     val context = LocalContext.current
     val powerManager = remember(context) {
         context.getSystemService(PowerManager::class.java)

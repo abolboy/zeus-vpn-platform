@@ -103,7 +103,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 private val AppBackground = Color(0xFF05010A)
 private val Panel = Color(0xFF0C0614)
 private val PanelRaised = Color(0xFF140A1F)
-private val Primary = Color(0xFFFF2BD6)
+private val DefaultPrimary = Color(0xFFFF2BD6)
+private val LocalZeusAccent = staticCompositionLocalOf { DefaultPrimary }
+// Primary is resolved from LocalZeusAccent inside composables
+private val Primary get() = DefaultPrimary  // fallback non-compose
 private val NeonMagenta = Color(0xFFFF2BD6)
 private val NeonViolet = Color(0xFF9B5CFF)
 private val Positive = Color(0xFF00FFC6)
@@ -156,6 +159,7 @@ fun ZeusDashboard() {
     var accentSwatch by remember { mutableStateOf(AccentSwatch.Magenta) }
     var splitTunnelNotice by remember { mutableStateOf<SplitTunnelNotice?>(null) }
     val enrollmentGate = remember { AtomicBoolean(false) }
+    // accent applied via LocalZeusAccent provider below
 
     val network by produceState(NetworkCondition.UNKNOWN, monitor) {
         monitor.observe().collect { value = it }
@@ -551,7 +555,10 @@ fun ZeusDashboard() {
         }
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalZeusAccent provides accentSwatch.color,
+    ) {
     Scaffold(
         containerColor = AppBackground,
         bottomBar = {
@@ -782,6 +789,7 @@ fun ZeusDashboard() {
 
 @Composable
 private fun BrandHeader(customerSignedIn: Boolean) {
+    val Primary = LocalZeusAccent.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -829,6 +837,7 @@ private fun ConnectionCard(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
+    val Primary = LocalZeusAccent.current
     val engineRunning = state == WireGuardState.ENGINE_UP
     val busy = state == WireGuardState.CONNECTING || state == WireGuardState.DISCONNECTING
     val now = System.currentTimeMillis()
@@ -989,6 +998,7 @@ private fun enrollmentUserMessage(error: ClientEnrollmentException): String = wh
 
 @Composable
 private fun probeFailureMessage(failure: TunnelProbeFailure?): String = when (failure) {
+    val Primary = LocalZeusAccent.current
     TunnelProbeFailure.DNS -> "نام دامنه resolve نشد؛ DNS پروفایل و دسترسی DNS از مسیر VPN را بررسی کنید."
     TunnelProbeFailure.TIMEOUT -> "پاسخ در مهلت مقرر نرسید؛ مسیر خروجی، فایروال، NAT و MTU نود را بررسی کنید."
     TunnelProbeFailure.ROUTE -> "مسیر شبکه برقرار نشد؛ IP forwarding، NAT و مسیر پیش‌فرض سرور را بررسی کنید."
@@ -1004,6 +1014,7 @@ private fun ConnectionVerificationStrip(
     httpsReachable: Boolean,
     httpsChecking: Boolean,
 ) {
+    val Primary = LocalZeusAccent.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1030,6 +1041,7 @@ private fun ConnectionVerificationStrip(
 
 @Composable
 private fun VerificationChip(label: String, color: Color) {
+    val Primary = LocalZeusAccent.current
     Row(
         modifier = Modifier
             .background(color.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
@@ -1045,6 +1057,7 @@ private fun VerificationChip(label: String, color: Color) {
 
 @Composable
 private fun ConnectionOrb(statusColor: Color, connected: Boolean, engineRunning: Boolean, busy: Boolean) {
+    val Primary = LocalZeusAccent.current
     val pulse = rememberInfiniteTransition(label = "zeus-connection-pulse")
     val scale by pulse.animateFloat(
         initialValue = if (connected) 0.98f else 0.96f,
@@ -1153,6 +1166,7 @@ shape = CircleShape,
 
 @Composable
 private fun NetworkSummaryCard(network: NetworkCondition) {
+    val Primary = LocalZeusAccent.current
     val (label, detail, color) = when (network) {
         NetworkCondition.ONLINE -> Triple("شبکه آماده است", "دستگاه به اینترنت دسترسی دارد.", Positive)
         NetworkCondition.LIMITED -> Triple("اینترنت محدود است", "شبکه وجود دارد اما دسترسی اینترنت تأیید نشده است.", Warning)
@@ -1184,6 +1198,7 @@ private fun TrafficStatsCard(
     reachability: TunnelConnectivityResult,
     onRefresh: () -> Unit,
 ) {
+    val Primary = LocalZeusAccent.current
     val rateSampler = remember { TrafficRateSampler(maxSamples = 24) }
     var rateHistory by remember { mutableStateOf(emptyList<TrafficRateSample>()) }
     LaunchedEffect(stats.receivedBytes, stats.sentBytes) {
@@ -1306,6 +1321,7 @@ private fun TrafficValue(
     accent: Color,
     symbol: String,
 ) {
+    val Primary = LocalZeusAccent.current
     Column(
         modifier
             .background(PanelRaised, RoundedCornerShape(12.dp))
@@ -1335,6 +1351,7 @@ private fun ThroughputMetric(
     value: String,
     accent: Color,
 ) {
+    val Primary = LocalZeusAccent.current
     Column(
         modifier
             .background(PanelRaised, RoundedCornerShape(12.dp))
@@ -1359,6 +1376,7 @@ private fun ThroughputMetric(
 
 @Composable
 private fun LiveThroughputChart(samples: List<TrafficRateSample>) {
+    val Primary = LocalZeusAccent.current
     val glowTransition = rememberInfiniteTransition(label = "zeus-throughput-glow")
     val glowAlpha by glowTransition.animateFloat(
         initialValue = 0.45f,
@@ -1526,10 +1544,40 @@ private fun ProfileSetupCard(
     onSaveProfile: () -> Unit,
     onForgetProfile: () -> Unit,
     serviceUrlDraft: String,
+private fun ProfileSetupCard(
+    configured: Boolean,
+    identityConfigured: Boolean,
+    customerSignedIn: Boolean,
+    authBusy: Boolean,
+    authMessage: String,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    profileSaved: Boolean,
+    hasPendingEnrollment: Boolean,
+    hasPendingInviteEnrollment: Boolean,
+    activationCode: String,
+    showInviteFallback: Boolean,
+    enrollmentBusy: Boolean,
+    importBusy: Boolean,
+    enrollmentMessage: String,
+    profileMessage: String,
+    profileDraft: String,
+    showAdvancedImport: Boolean,
+    canForgetProfile: Boolean,
+    onActivationCodeChange: (String) -> Unit,
+    onToggleInviteFallback: () -> Unit,
+    onEnroll: () -> Unit,
+    onChooseFile: () -> Unit,
+    onToggleAdvanced: () -> Unit,
+    onProfileDraftChange: (String) -> Unit,
+    onSaveProfile: () -> Unit,
+    onForgetProfile: () -> Unit,
+    serviceUrlDraft: String,
     serviceUrlMessage: String,
     onServiceUrlChange: (String) -> Unit,
     onSaveServiceUrl: () -> Unit,
 ) {
+    val Primary = LocalZeusAccent.current
     PanelCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("اتصال امن ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1783,6 +1831,7 @@ private fun LiveStatusCard(
     stats: WireGuardTrafficStats,
     reachability: TunnelConnectivityResult,
 ) {
+    val Primary = LocalZeusAccent.current
     val engineUp = state == WireGuardState.ENGINE_UP
     val netLabel = when (network) {
         NetworkCondition.ONLINE -> "آنلاین"
@@ -1840,6 +1889,7 @@ private fun LiveStatusCard(
 
 @Composable
 private fun SmartRoutingCard() {
+    val Primary = LocalZeusAccent.current
     LiveStatusCard(
         state = WireGuardState.DISCONNECTED,
         profileSaved = false,
@@ -1860,6 +1910,7 @@ private fun CustomerAccountCard(
     profileSaved: Boolean,
     onGoHome: () -> Unit,
 ) {
+    val Primary = LocalZeusAccent.current
     PanelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(14.dp), color = Primary.copy(alpha = 0.15f)) {
@@ -1927,6 +1978,7 @@ private fun SettingsCard(
     onApplyIranPreset: () -> Unit,
     onOpenAccentPalette: () -> Unit,
 ) {
+    val Primary = LocalZeusAccent.current
     val context = LocalContext.current
     val powerManager = remember(context) {
         context.getSystemService(PowerManager::class.java)
@@ -2102,6 +2154,7 @@ private fun SplitTunnelDialog(
     onDismiss: () -> Unit,
     onApply: (SplitTunnelPolicy) -> Unit,
 ) {
+    val Primary = LocalZeusAccent.current
     var mode by remember(currentPolicy) { mutableStateOf(currentPolicy.mode) }
     var selectedPackages by remember(currentPolicy) { mutableStateOf(currentPolicy.packageNames) }
     var search by remember { mutableStateOf("") }
@@ -2247,6 +2300,7 @@ private fun SmartMetricsRow(
     reachability: TunnelConnectivityResult,
     connectionVerified: Boolean,
 ) {
+    val Primary = LocalZeusAccent.current
     val engineUp = state == WireGuardState.ENGINE_UP
     val securityLabel = when {
         connectionVerified -> "امن"
@@ -2280,6 +2334,7 @@ private fun SmartMetricTile(
     value: String,
     accent: Color,
 ) {
+    val Primary = LocalZeusAccent.current
     Column(
         modifier
             .background(
@@ -2306,6 +2361,7 @@ private fun SmartMetricTile(
 
 @Composable
 private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
+    val Primary = LocalZeusAccent.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -2349,6 +2405,7 @@ private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun StatusPill(color: Color, label: String) {
+    val Primary = LocalZeusAccent.current
     Surface(
         shape = RoundedCornerShape(50),
         color = color.copy(alpha = 0.12f),
@@ -2367,6 +2424,7 @@ private fun StatusPill(color: Color, label: String) {
 
 @Composable
 private fun InlineNotice(text: String, color: Color) {
+    val Primary = LocalZeusAccent.current
     Row(
         modifier = Modifier
             .fillMaxWidth()

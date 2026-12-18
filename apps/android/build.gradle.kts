@@ -17,8 +17,8 @@ android {
         applicationId = "com.zeusvpn.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.5.0"
+        versionCode = 20
+        versionName = "0.5.1"
         manifestPlaceholders["appAuthRedirectScheme"] = "com.zeusvpn.app"
         buildConfigField("String", "ZEUS_API_BASE_URL", "\"$zeusApiBaseUrl\"")
         buildConfigField("String", "ZEUS_OIDC_ISSUER", "\"$zeusOidcIssuer\"")
@@ -30,7 +30,7 @@ android {
     buildTypes {
         // Same applicationId for debug/release so updates install over previous builds.
         debug {
-            versionNameSuffix = "-debug"
+            // same versionName as release for store/UI display
         }
         release {
             isMinifyEnabled = false

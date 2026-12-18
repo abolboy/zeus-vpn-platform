@@ -1,15 +1,17 @@
 package com.zeusvpn.app.vpn
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.zeusvpn.app.MainActivity
-import com.zeusvpn.app.R
 import java.util.Locale
 
 object ZeusStatsNotifier {
@@ -19,15 +21,28 @@ object ZeusStatsNotifier {
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val mgr = context.getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "آمار اتصال ZEUS",
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = "نمایش سرعت دانلود و آپلود هنگام اتصال"
-            setShowBadge(false)
+        mgr.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "آمار اتصال ZEUS",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "سرعت دانلود و آپلود هنگام اتصال"
+                setShowBadge(false)
+                setSound(null, null)
+            },
+        )
+    }
+
+    fun canPost(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return false
         }
-        mgr.createNotificationChannel(channel)
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     fun update(
@@ -37,6 +52,7 @@ object ZeusStatsNotifier {
         receivedBytes: Long,
         sentBytes: Long,
     ) {
+        if (!canPost(context)) return
         ensureChannel(context)
         val launch = PendingIntent.getActivity(
             context,
@@ -46,23 +62,23 @@ object ZeusStatsNotifier {
         )
         val down = formatMbps(downloadBps)
         val up = formatMbps(uploadBps)
-        val title = "ZEUS متصل"
-        val text = "↓ $down  ·  ↑ $up"
-        val big = "دانلود: $down\nآپلود: $up\nمجموع ↓ ${formatBytes(receivedBytes)}  ↑ ${formatBytes(sentBytes)}"
-
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle("ZEUS متصل")
+            .setContentText("↓ $down  ·  ↑ $up")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "دانلود: $down\nآپلود: $up\nحجم ↓ ${formatBytes(receivedBytes)}  ↑ ${formatBytes(sentBytes)}",
+                ),
+            )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(launch)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
-
         runCatching {
             NotificationManagerCompat.from(context).notify(NOTIF_ID, notification)
         }
@@ -74,8 +90,7 @@ object ZeusStatsNotifier {
 
     private fun formatMbps(bytesPerSecond: Double?): String {
         if (bytesPerSecond == null || bytesPerSecond < 0.0) return "— Mbps"
-        val mbps = bytesPerSecond * 8.0 / 1_000_000.0
-        return String.format(Locale.US, "%.2f Mbps", mbps)
+        return String.format(Locale.US, "%.2f Mbps", bytesPerSecond * 8.0 / 1_000_000.0)
     }
 
     private fun formatBytes(bytes: Long): String {

@@ -80,6 +80,7 @@ import com.zeusvpn.app.network.TrafficRateSample
 import com.zeusvpn.app.vpn.InvalidWireGuardProfileException
 import com.zeusvpn.app.vpn.MissingWireGuardProfileException
 import com.zeusvpn.app.vpn.WireGuardEngine
+import com.zeusvpn.app.vpn.ZeusStatsNotifier
 import com.zeusvpn.app.vpn.WireGuardState
 import com.zeusvpn.app.vpn.WireGuardTrafficStats
 import kotlinx.coroutines.CancellationException
@@ -177,6 +178,35 @@ fun ZeusDashboard() {
     val splitTunnelPolicy by produceState(SplitTunnelPolicy.DEFAULT, settings) {
         settings.splitTunnelPolicy.collect { value = it }
     }
+    
+    LaunchedEffect(wireGuardState) {
+        if (wireGuardState != WireGuardState.ENGINE_UP) {
+            ZeusStatsNotifier.cancel(context)
+            return@LaunchedEffect
+        }
+        val sampler = TrafficRateSampler(maxSamples = 8)
+        while (true) {
+            try {
+                val stats = wireGuard.trafficStats()
+                val history = sampler.addSnapshot(
+                    receivedBytes = stats.receivedBytes,
+                    sentBytes = stats.sentBytes,
+                    timestampMillis = android.os.SystemClock.elapsedRealtime(),
+                )
+                val latest = history.lastOrNull()
+                ZeusStatsNotifier.update(
+                    context = context,
+                    downloadBps = latest?.downloadBytesPerSecond,
+                    uploadBps = latest?.uploadBytesPerSecond,
+                    receivedBytes = stats.receivedBytes,
+                    sentBytes = stats.sentBytes,
+                )
+            } catch (_: Exception) {
+            }
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
+
     val installedApps by produceState(emptyList<LaunchableApp>(), context) {
         value = withContext(Dispatchers.IO) { loadLaunchableApps(context) }
     }
@@ -621,8 +651,6 @@ fun ZeusDashboard() {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 BrandHeader(customerSignedIn)
-                EngineModeRail()
-
                 when (selectedTab) {
                     0 -> {
                         ConnectionCard(
@@ -2077,49 +2105,6 @@ private fun SettingsCard(
 
 
 
-@Composable
-private fun EngineModeRail() {
-    val accent = LocalZeusAccent.current
-    val modes = listOf("AmneziaWG", "Fast", "Stealth")
-    var selected by remember { mutableStateOf(0) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(listOf(Color(0xE618052D), Color(0xF010061C))),
-                RoundedCornerShape(50),
-            )
-            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        modes.forEachIndexed { index, label ->
-            val on = selected == index
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (on) accent.copy(alpha = 0.92f) else Color.Transparent)
-                    .clickable { selected = index }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    color = if (on) Color.Black else SecondaryText,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-    }
-    Text(
-        "ریل موتور — ظاهری (موتور واقعی: AmneziaWG)",
-        color = MutedText,
-        style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
 
 @Composable
 private fun DualTrafficCards(stats: WireGuardTrafficStats) {

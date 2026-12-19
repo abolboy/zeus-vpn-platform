@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">ZEUS VPN</title>
+  <desc id="desc">Premium ZEUS VPN emblem with a metallic lightning Z, gold crown, protective shield and electric blue-violet network glow.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#080d19"/><stop offset=".55" stop-color="#10182c"/><stop offset="1" stop-color="#21113c"/></linearGradient>
+    <linearGradient id="chrome" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".18" stop-color="#8eacc5"/><stop offset=".38" stop-color="#f7fbff"/><stop offset=".62" stop-color="#647e9d"/><stop offset=".82" stop-color="#f4f8ff"/><stop offset="1" stop-color="#6e8cae"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff1ad"/><stop offset=".45" stop-color="#d8a83d"/><stop offset="1" stop-color="#81531a"/></linearGradient>
+    <linearGradient id="electric" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#42eaff"/><stop offset=".48" stop-color="#367bff"/><stop offset="1" stop-color="#a54cff"/></linearGradient>
+    <radialGradient id="halo"><stop stop-color="#2456b8" stop-opacity=".55"/><stop offset="1" stop-color="#11182c" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="18" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
+  <circle cx="512" cy="430" r="390" fill="url(#halo)"/>
+  <g fill="none" stroke="url(#electric)" opacity=".28">
+    <circle cx="512" cy="430" r="330" stroke-width="3"/><ellipse cx="512" cy="430" rx="330" ry="130" stroke-width="2"/>
+    <ellipse cx="512" cy="430" rx="150" ry="330" stroke-width="2"/>
+    <path d="M195 430h634M512 105v650" stroke-width="2" stroke-dasharray="9 16"/>
+  </g>
+  <g fill="#50dfff" opacity=".8" filter="url(#glow)">
+    <circle cx="220" cy="320" r="5"/><circle cx="795" cy="275" r="6"/><circle cx="760" cy="610" r="5"/><circle cx="280" cy="650" r="4"/>
+  </g>
+  <path d="M512 128 780 235v205c0 184-111 315-268 389C355 755 244 624 244 440V235Z" fill="#0b1427" stroke="url(#electric)" stroke-width="18" filter="url(#glow)"/>
+  <path d="M512 160 748 253v185c0 158-91 273-236 345-145-72-236-187-236-345V253Z" fill="none" stroke="#a8d9ff" stroke-opacity=".4" stroke-width="4"/>
+  <path d="m365 290 54-74 83 52 83-52 74 74-21 66H386Z" fill="url(#gold)" stroke="#fff0b2" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M395 342h234l-14 28H409Z" fill="#9b6b25" stroke="#f8d879" stroke-width="5"/>
+  <path d="M414 400h196L438 615h201l-24 58H354l171-215H392Z" fill="url(#chrome)" stroke="#d7f2ff" stroke-width="10" stroke-linejoin="round"/>
+  <path d="m414 400 196 0-27 38H442l-30 40Z" fill="#fff" opacity=".42"/>
+  <path d="m438 615 201 0-24 58H354l41-52Z" fill="#334c6a" opacity=".5"/>
+  <g fill="none" stroke="url(#electric)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+    <path d="M342 711c42 32 104 52 170 52s128-20 170-52"/>
+  </g>
+  <text x="512" y="842" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="92" font-weight="800" letter-spacing="12" fill="url(#chrome)">ZEUS</text>
+  <text x="512" y="918" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="48" font-weight="700" letter-spacing="19" fill="#50dfff">VPN</text>
+</svg>

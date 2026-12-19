@@ -2127,8 +2127,6 @@ private fun SettingsCard(
 
 
 @Composable
-
-@Composable
 private fun LiveStatsDrawer(
     state: WireGuardState,
     stats: WireGuardTrafficStats,
@@ -2477,6 +2475,7 @@ private fun SmartMetricsRow(
     reachability: TunnelConnectivityResult,
     connectionVerified: Boolean,
 ) {
+    val Primary = LocalZeusAccent.current
     val engineUp = state == WireGuardState.ENGINE_UP
     val securityLabel = when {
         connectionVerified -> "امن"

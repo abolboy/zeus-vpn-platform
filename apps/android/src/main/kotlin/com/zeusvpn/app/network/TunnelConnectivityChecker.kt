@@ -73,13 +73,12 @@ class TunnelConnectivityChecker(
             attempts += 1
             try {
                 val latency = probe(endpoint.url)
-                    return@withContext TunnelConnectivityResult(
-                        status = TunnelProbeStatus.REACHABLE,
-                        successfulProvider = endpoint.label,
-                        attempts = attempts,
-                        latencyMs = latency,
-                    )
-                lastFailure = TunnelProbeFailure.HTTP_STATUS
+                return@withContext TunnelConnectivityResult(
+                    status = TunnelProbeStatus.REACHABLE,
+                    successfulProvider = endpoint.label,
+                    attempts = attempts,
+                    latencyMs = latency,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

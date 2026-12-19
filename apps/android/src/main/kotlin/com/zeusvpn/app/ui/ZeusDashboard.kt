@@ -179,34 +179,6 @@ fun ZeusDashboard() {
         settings.splitTunnelPolicy.collect { value = it }
     }
     
-    LaunchedEffect(wireGuardState) {
-        if (wireGuardState != WireGuardState.ENGINE_UP) {
-            ZeusStatsNotifier.cancel(context)
-            return@LaunchedEffect
-        }
-        val sampler = TrafficRateSampler(maxSamples = 8)
-        while (true) {
-            try {
-                val stats = wireGuard.trafficStats()
-                val history = sampler.addSnapshot(
-                    receivedBytes = stats.receivedBytes,
-                    sentBytes = stats.sentBytes,
-                    timestampMillis = android.os.SystemClock.elapsedRealtime(),
-                )
-                val latest = history.lastOrNull()
-                ZeusStatsNotifier.update(
-                    context = context,
-                    downloadBps = latest?.downloadBytesPerSecond,
-                    uploadBps = latest?.uploadBytesPerSecond,
-                    receivedBytes = stats.receivedBytes,
-                    sentBytes = stats.sentBytes,
-                    latencyMs = tunnelReachability.latencyMs,
-                )
-            } catch (_: Exception) {
-            }
-            kotlinx.coroutines.delay(1_000)
-        }
-    }
 
     val installedApps by produceState(emptyList<LaunchableApp>(), context) {
         value = withContext(Dispatchers.IO) { loadLaunchableApps(context) }
@@ -237,6 +209,36 @@ fun ZeusDashboard() {
             }
         }
     }
+
+    LaunchedEffect(wireGuardState, tunnelReachability.latencyMs) {
+        if (wireGuardState != WireGuardState.ENGINE_UP) {
+            ZeusStatsNotifier.cancel(context)
+            return@LaunchedEffect
+        }
+        val sampler = TrafficRateSampler(maxSamples = 8)
+        while (true) {
+            try {
+                val stats = wireGuard.trafficStats()
+                val history = sampler.addSnapshot(
+                    receivedBytes = stats.receivedBytes,
+                    sentBytes = stats.sentBytes,
+                    timestampMillis = android.os.SystemClock.elapsedRealtime(),
+                )
+                val latest = history.lastOrNull()
+                ZeusStatsNotifier.update(
+                    context = context,
+                    downloadBps = latest?.downloadBytesPerSecond,
+                    uploadBps = latest?.uploadBytesPerSecond,
+                    receivedBytes = stats.receivedBytes,
+                    sentBytes = stats.sentBytes,
+                    latencyMs = tunnelReachability.latencyMs,
+                )
+            } catch (_: Exception) {
+            }
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
+
 
     val connectingMessage = stringResource(R.string.wg_connecting)
     val connectedMessage = stringResource(R.string.wg_engine_started)

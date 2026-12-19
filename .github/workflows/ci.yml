@@ -285,7 +285,6 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-
   android-auto-release:
     name: Publish GitHub Release (APK)
     runs-on: ubuntu-latest
@@ -295,7 +294,7 @@ jobs:
       contents: write
     steps:
       - name: Download APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4-compatible pin via upload style
         with:
           name: zeus-vpn-android-debug
           path: dist
@@ -311,17 +310,25 @@ jobs:
           NAME="ZEUS VPN 0.5.${GITHUB_RUN_NUMBER}"
           OUT="ZEUS-VPN-0.5.${GITHUB_RUN_NUMBER}.apk"
           cp "$APK" "$OUT"
-          # replace release if re-run on same tag
+          cat > release-notes.md << NOTES
+          Auto release from CI run ${GITHUB_RUN_NUMBER}
+
+          - versionName: 0.5.${GITHUB_RUN_NUMBER}
+          - versionCode: ${VC}
+          - package: com.zeusvpn.app (upgrade over previous without uninstall)
+
+          Download the APK from Assets and install.
+          NOTES
+          # strip leading spaces from heredoc lines for clean notes
+          sed -i 's/^          //' release-notes.md
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$OUT" -R "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" "$OUT"               -R "$GITHUB_REPOSITORY"               --target "$GITHUB_REF_NAME"               --title "$NAME"               --notes "Auto release from CI run ${GITHUB_RUN_NUMBER}
-
-- versionName: 0.5.${GITHUB_RUN_NUMBER}
-- versionCode: ${VC}
-- package: com.zeusvpn.app (upgrade over previous without uninstall)
-
-Download the APK from Assets and install."
+            gh release create "$TAG" "$OUT" \
+              -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_REF_NAME" \
+              --title "$NAME" \
+              --notes-file release-notes.md
           fi
           echo "Published $TAG"
 

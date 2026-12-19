@@ -205,7 +205,7 @@ fun ZeusDashboard() {
             while (true) {
                 value = TunnelConnectivityResult.CHECKING
                 value = tunnelChecker.check()
-                delay(30_000L)
+                delay(15_000L)
             }
         }
     }
@@ -665,6 +665,7 @@ fun ZeusDashboard() {
                             reachability = tunnelReachability,
                             onConnect = requestWireGuardConnection,
                             onDisconnect = disconnectWireGuard,
+                            onRefreshPing = { manualProbeRequest += 1 },
                         )
                         if (wireGuardState == WireGuardState.ENGINE_UP) {
                             LiveStatsDrawer(
@@ -887,6 +888,7 @@ private fun ConnectionCard(
     reachability: TunnelConnectivityResult,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onRefreshPing: () -> Unit = {},
 ) {
     val accent = LocalZeusAccent.current
     val Primary = accent
@@ -988,11 +990,17 @@ private fun ConnectionCard(
                     else -> "پینگ: نامشخص"
                 }
                 Text(
-                    text = pingText,
-                    color = if (reachability.latencyMs != null) Positive else MutedText,
+                    text = pingText + if (reachability.status != TunnelProbeStatus.CHECKING) "  ·  ضربه برای تازه‌سازی" else "",
+                    color = if (reachability.status == TunnelProbeStatus.CHECKING) Warning
+                    else if (reachability.latencyMs != null) Positive else MutedText,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .clickable(enabled = reachability.status != TunnelProbeStatus.CHECKING) {
+                            onRefreshPing()
+                        },
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
@@ -2166,7 +2174,18 @@ private fun LiveStatsDrawer(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("↓ ${formatTrafficBytes(stats.receivedBytes)}", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
             Text("↑ ${formatTrafficBytes(stats.sentBytes)}", color = Positive, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-            Text(reachability.latencyMs?.let { "⏱ ${it}ms" } ?: "⏱ —", color = SecondaryText, style = MaterialTheme.typography.labelMedium)
+            Text(
+                text = when {
+                    reachability.status == TunnelProbeStatus.CHECKING -> "⏱ …"
+                    reachability.latencyMs != null -> "⏱ ${reachability.latencyMs}ms"
+                    else -> "⏱ —"
+                },
+                color = if (reachability.status == TunnelProbeStatus.CHECKING) Warning else SecondaryText,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.clickable(enabled = reachability.status != TunnelProbeStatus.CHECKING) {
+                    onRefreshProbe()
+                },
+            )
         }
         androidx.compose.animation.AnimatedVisibility(visible = expanded) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

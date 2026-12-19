@@ -32,18 +32,26 @@ android {
         buildConfigField("String", "ZEUS_BOOTSTRAP_CODE", "\"DWSW9PkT1k7DsT7s5F3qmaQtcJmAT9J6Brh61ZXGjs8\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    signingConfigs {
+        create("upload") {
+            storeFile = file("keystore/zeus-upload.jks")
+            storePassword = "zeusUpload2026"
+            keyAlias = "zeus"
+            keyPassword = "zeusUpload2026"
+        }
+    }
+
     buildTypes {
-        // Same applicationId for debug/release so updates install over previous builds.
+        // Same applicationId + same upload keystore => install over previous without uninstall.
         debug {
-            // same versionName as release for store/UI display
+            signingConfig = signingConfigs.getByName("upload")
         }
         release {
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Until a production keystore is configured, sign release with the debug key
-            // so CI can produce an installable release APK.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("upload")
         }
     }
     compileOptions {

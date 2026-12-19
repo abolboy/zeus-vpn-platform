@@ -289,7 +289,7 @@ jobs:
     name: Publish GitHub Release (APK)
     runs-on: ubuntu-latest
     needs: android
-    if: github.event_name == 'push'
+    if: needs.android.result == 'success'
     permissions:
       contents: write
     steps:

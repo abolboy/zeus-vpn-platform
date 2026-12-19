@@ -8,7 +8,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: read
 
 jobs:
   repository:
@@ -110,7 +111,10 @@ jobs:
             exit 1
           fi
 
-          ./gradlew --no-daemon :apps:android:assembleDebug :apps:android:testDebugUnitTest "${build_args[@]}"
+          VC=$((10000 + GITHUB_RUN_NUMBER))
+          VN="0.5.${GITHUB_RUN_NUMBER}"
+          echo "Building versionName=$VN versionCode=$VC"
+          ./gradlew --no-daemon :apps:android:assembleDebug :apps:android:testDebugUnitTest "${build_args[@]}" -PVERSION_CODE=$VC -PVERSION_NAME=$VN
       - name: Upload debug APK and unit-test report
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -280,3 +284,44 @@ jobs:
         run: go test -race ./...
       - name: Vet
         run: go vet ./...
+
+
+  android-auto-release:
+    name: Publish GitHub Release (APK)
+    runs-on: ubuntu-latest
+    needs: android
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: zeus-vpn-android-debug
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK="$(find dist -type f -name '*.apk' | head -1)"
+          test -n "$APK"
+          VC=$((10000 + GITHUB_RUN_NUMBER))
+          TAG="v0.5.${GITHUB_RUN_NUMBER}"
+          NAME="ZEUS VPN 0.5.${GITHUB_RUN_NUMBER}"
+          OUT="ZEUS-VPN-0.5.${GITHUB_RUN_NUMBER}.apk"
+          cp "$APK" "$OUT"
+          # replace release if re-run on same tag
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT" -R "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$OUT"               -R "$GITHUB_REPOSITORY"               --target "$GITHUB_REF_NAME"               --title "$NAME"               --notes "Auto release from CI run ${GITHUB_RUN_NUMBER}
+
+- versionName: 0.5.${GITHUB_RUN_NUMBER}
+- versionCode: ${VC}
+- package: com.zeusvpn.app (upgrade over previous without uninstall)
+
+Download the APK from Assets and install."
+          fi
+          echo "Published $TAG"
+

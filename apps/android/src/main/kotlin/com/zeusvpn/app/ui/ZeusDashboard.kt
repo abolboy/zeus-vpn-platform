@@ -2163,7 +2163,7 @@ private fun LiveStatsDrawer(
             }
             Text(if (expanded) "▲" else "▼", color = accent, fontWeight = FontWeight.Bold)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("↓ ${formatTrafficBytes(stats.receivedBytes)}", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
             Text("↑ ${formatTrafficBytes(stats.sentBytes)}", color = Positive, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
             Text(reachability.latencyMs?.let { "⏱ ${it}ms" } ?: "⏱ —", color = SecondaryText, style = MaterialTheme.typography.labelMedium)

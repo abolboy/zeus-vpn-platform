@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
@@ -11,33 +12,42 @@ class TunnelConnectivityCheckerTest {
     @Test
     fun succeedsOnFirstReachableEndpoint() = runBlocking {
         var calls = 0
-        val result = TunnelConnectivityChecker { calls += 1; true }.check()
+        val result = TunnelConnectivityChecker { calls += 1; 12L }.check()
         assertEquals(TunnelProbeStatus.REACHABLE, result.status)
         assertEquals("Google", result.successfulProvider)
         assertEquals(1, result.attempts)
         assertEquals(null, result.failure)
+        assertEquals(12L, result.latencyMs)
         assertEquals(1, calls)
     }
 
     @Test
     fun fallsBackToSecondEndpointWhenFirstFails() = runBlocking {
         var calls = 0
-        val result = TunnelConnectivityChecker { calls += 1; calls == 2 }.check()
+        val result = TunnelConnectivityChecker {
+            calls += 1
+            if (calls == 1) throw IOException("first endpoint down")
+            25L
+        }.check()
         assertEquals(TunnelProbeStatus.REACHABLE, result.status)
         assertEquals("Cloudflare", result.successfulProvider)
         assertEquals(2, result.attempts)
+        assertEquals(25L, result.latencyMs)
         assertEquals(2, calls)
     }
 
     @Test
-    fun reportsUnexpectedHttpStatusWhenBothEndpointsReturnFalse() = runBlocking {
+    fun reportsUnreachableWhenBothEndpointsFail() = runBlocking {
         var calls = 0
-        val result = TunnelConnectivityChecker { calls += 1; false }.check()
+        val result = TunnelConnectivityChecker {
+            calls += 1
+            throw IOException("http status bad")
+        }.check()
         assertEquals(TunnelProbeStatus.UNREACHABLE, result.status)
         assertEquals(2, result.attempts)
         assertEquals(2, calls)
         assertEquals(null, result.successfulProvider)
-        assertEquals(TunnelProbeFailure.HTTP_STATUS, result.failure)
+        assertEquals(null, result.latencyMs)
     }
 
     @Test
@@ -46,11 +56,12 @@ class TunnelConnectivityCheckerTest {
         val result = TunnelConnectivityChecker {
             calls += 1
             if (calls == 1) error("simulated DNS failure")
-            true
+            18L
         }.check()
         assertTrue(result.status == TunnelProbeStatus.REACHABLE)
         assertEquals("Cloudflare", result.successfulProvider)
         assertEquals(2, result.attempts)
+        assertEquals(18L, result.latencyMs)
     }
 
     @Test

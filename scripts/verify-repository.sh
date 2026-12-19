@@ -13,8 +13,10 @@ bash -n gradlew
 bash -n scripts/diagnose-wireguard-node.sh
 bash scripts/verify-deployment-kit.sh
 
-if find . -type f \( -name "*.pem" -o -name "*.key" -o -name "*.p12" -o -name "*.pfx" -o -name "*.keystore" -o -name "*.jks" \) -not -path "./.git/*" | grep -q .; then
+# Allow the fixed Android upload keystore used for upgrade-compatible CI APKs.
+if find . -type f \( -name "*.pem" -o -name "*.key" -o -name "*.p12" -o -name "*.pfx" -o -name "*.keystore" -o -name "*.jks" \)   -not -path "./.git/*"   -not -path "./apps/android/keystore/zeus-upload.jks" | grep -q .; then
   echo "FAIL: possible private key or signing keystore found"
+  find . -type f \( -name "*.pem" -o -name "*.key" -o -name "*.p12" -o -name "*.pfx" -o -name "*.keystore" -o -name "*.jks" \)     -not -path "./.git/*"     -not -path "./apps/android/keystore/zeus-upload.jks" -print
   exit 1
 fi
 if find . -type f -name ".env" -not -path "./.git/*" | grep -q .; then

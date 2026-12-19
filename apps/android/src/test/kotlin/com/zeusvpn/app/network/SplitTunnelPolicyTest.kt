@@ -1,6 +1,6 @@
 package com.zeusvpn.app.network
 
-import com.wireguard.crypto.KeyPair
+import org.amnezia.awg.crypto.KeyPair
 import com.zeusvpn.app.vpn.WireGuardProfileValidator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

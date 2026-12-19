@@ -6,12 +6,15 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.net.VpnService
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -19,6 +22,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +41,8 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,7 +59,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zeusvpn.app.R
+import com.zeusvpn.app.data.ServiceEndpointRepository
 import com.zeusvpn.app.data.SettingsRepository
+import com.zeusvpn.app.BuildConfig
 import com.zeusvpn.app.network.ClientEnrollmentException
 import com.zeusvpn.app.network.ClientEnrollmentRepository
 import com.zeusvpn.app.network.CustomerIdentityRepository
@@ -72,6 +80,7 @@ import com.zeusvpn.app.network.TrafficRateSample
 import com.zeusvpn.app.vpn.InvalidWireGuardProfileException
 import com.zeusvpn.app.vpn.MissingWireGuardProfileException
 import com.zeusvpn.app.vpn.WireGuardEngine
+import com.zeusvpn.app.vpn.ZeusStatsNotifier
 import com.zeusvpn.app.vpn.WireGuardState
 import com.zeusvpn.app.vpn.WireGuardTrafficStats
 import kotlinx.coroutines.CancellationException
@@ -83,26 +92,46 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import java.util.Locale
+import kotlin.math.sin
+import com.zeusvpn.app.ui.theme.AccentSwatch
+import com.zeusvpn.app.ui.theme.AccentPickerDialog
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val AppBackground = Color(0xFF080F1C)
-private val Panel = Color(0xFF111C2D)
-private val PanelRaised = Color(0xFF1A2A42)
-private val Primary = Color(0xFF638DFF)
-private val Positive = Color(0xFF47D8B0)
-private val Warning = Color(0xFFE6B566)
-private val Danger = Color(0xFFE17E88)
-private val MainText = Color(0xFFF2F5F9)
-private val SecondaryText = Color(0xFFA7B5C8)
-private val MutedText = Color(0xFF74849B)
-private val DividerColor = Color(0xFF2A394E)
+private val AppBackground = Color(0xFF0E0420)
+private val BgTop = Color(0xFF21033F)
+private val BgMid = Color(0xFF0E0420)
+private val BgBottom = Color(0xFF160628)
+private val AccentCyan = Color(0xFF22E7FF)
+private val Panel = Color(0xFF0C0614)
+private val PanelRaised = Color(0xFF140A1F)
+private val DefaultPrimary = Color(0xFFFF2BD6)
+private val LocalZeusAccent = staticCompositionLocalOf { DefaultPrimary }
+private val Primary = DefaultPrimary
+private val NeonMagenta = Color(0xFFFF2BD6)
+private val NeonViolet = Color(0xFF9B5CFF)
+private val Positive = Color(0xFF00FFC6)
+private val Warning = Color(0xFFFFC14D)
+private val Danger = Color(0xFFFF3B5C)
+private val MainText = Color(0xFFF5ECFF)
+private val SecondaryText = Color(0xFFB9A7D4)
+private val MutedText = Color(0xFF7A6A96)
+private val DividerColor = Color(0x33FF2BD6)
+private val Silver = Color(0xFFC4B5E0)
+private val GraphiteGlow = Color(0xFF0A0312)
+private val NeonGrid = Color(0xFF12081C)
 
 @Composable
 fun ZeusDashboard() {
     val context = LocalContext.current.applicationContext
     val monitor = remember(context) { NetworkMonitor(context) }
     val settings = remember(context) { SettingsRepository(context) }
+    val endpoints = remember(context) { ServiceEndpointRepository(context) }
     val wireGuard = remember(context) { WireGuardEngine.getInstance(context) }
     val enrollment = remember(context) { ClientEnrollmentRepository(context) }
     val identity = remember(context) { CustomerIdentityRepository(context) }
@@ -112,6 +141,8 @@ fun ZeusDashboard() {
 
     var profileSaved by remember { mutableStateOf(false) }
     var activationCodeDraft by remember { mutableStateOf("") }
+    var serviceUrlDraft by remember { mutableStateOf(endpoints.savedBaseUrl().ifBlank { endpoints.effectiveBaseUrl() }) }
+    var serviceUrlMessage by remember { mutableStateOf("") }
     var enrollmentBusy by remember { mutableStateOf(false) }
     var enrollmentMessage by remember { mutableStateOf("") }
     var hasPendingEnrollment by remember { mutableStateOf(false) }
@@ -120,7 +151,7 @@ fun ZeusDashboard() {
     var wireGuardMessage by remember { mutableStateOf("") }
     var profileSetupMessage by remember { mutableStateOf("") }
     var profileImportBusy by remember { mutableStateOf(false) }
-    var showAdvancedImport by remember { mutableStateOf(false) }
+    var showAdvancedImport by remember { mutableStateOf(false) } // release: conf import hidden by default
     var showInviteFallback by remember { mutableStateOf(false) }
     var customerSignedIn by remember { mutableStateOf(identity.hasStoredSession()) }
     var authBusy by remember { mutableStateOf(false) }
@@ -130,6 +161,8 @@ fun ZeusDashboard() {
     var connectAfterProvisioning by remember { mutableStateOf(false) }
     var pendingResumeAttempted by remember { mutableStateOf(false) }
     var showSplitTunnelDialog by remember { mutableStateOf(false) }
+    var showAccentDialog by remember { mutableStateOf(false) }
+    var accentSwatch by remember { mutableStateOf(AccentSwatch.Magenta) }
     var splitTunnelNotice by remember { mutableStateOf<SplitTunnelNotice?>(null) }
     val enrollmentGate = remember { AtomicBoolean(false) }
 
@@ -145,6 +178,8 @@ fun ZeusDashboard() {
     val splitTunnelPolicy by produceState(SplitTunnelPolicy.DEFAULT, settings) {
         settings.splitTunnelPolicy.collect { value = it }
     }
+    
+
     val installedApps by produceState(emptyList<LaunchableApp>(), context) {
         value = withContext(Dispatchers.IO) { loadLaunchableApps(context) }
     }
@@ -154,7 +189,7 @@ fun ZeusDashboard() {
         } else {
             while (true) {
                 runCatching { wireGuard.trafficStats() }.onSuccess { value = it }
-                delay(3_000L)
+                delay(1_000L)
             }
         }
     }
@@ -170,10 +205,40 @@ fun ZeusDashboard() {
             while (true) {
                 value = TunnelConnectivityResult.CHECKING
                 value = tunnelChecker.check()
-                delay(30_000L)
+                delay(15_000L)
             }
         }
     }
+
+    LaunchedEffect(wireGuardState, tunnelReachability.latencyMs) {
+        if (wireGuardState != WireGuardState.ENGINE_UP) {
+            ZeusStatsNotifier.cancel(context)
+            return@LaunchedEffect
+        }
+        val sampler = TrafficRateSampler(maxSamples = 8)
+        while (true) {
+            try {
+                val stats = wireGuard.trafficStats()
+                val history = sampler.addSnapshot(
+                    receivedBytes = stats.receivedBytes,
+                    sentBytes = stats.sentBytes,
+                    timestampMillis = android.os.SystemClock.elapsedRealtime(),
+                )
+                val latest = history.lastOrNull()
+                ZeusStatsNotifier.update(
+                    context = context,
+                    downloadBps = latest?.downloadBytesPerSecond,
+                    uploadBps = latest?.uploadBytesPerSecond,
+                    receivedBytes = stats.receivedBytes,
+                    sentBytes = stats.sentBytes,
+                    latencyMs = tunnelReachability.latencyMs,
+                )
+            } catch (_: Exception) {
+            }
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
+
 
     val connectingMessage = stringResource(R.string.wg_connecting)
     val connectedMessage = stringResource(R.string.wg_engine_started)
@@ -355,11 +420,20 @@ fun ZeusDashboard() {
                         enrollmentMessage = "دستگاه ثبت شد؛ پروفایل اتصال به‌صورت رمزگذاری‌شده ذخیره شد."
                     } catch (error: ClientEnrollmentException) {
                         connectAfterProvisioning = false
-                        enrollmentMessage = error.message ?: "ثبت دستگاه انجام نشد."
+                        enrollmentMessage = enrollmentUserMessage(error)
+                        if (error.errorCode in setOf(
+                                "activation_code_invalid",
+                                "activation_code_expired",
+                                "activation_code_used",
+                            )
+                        ) {
+                            activationCodeDraft = ""
+                        }
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
                         connectAfterProvisioning = false
-                        enrollmentMessage = error.message ?: "ثبت انجام نشد؛ تلاش امن برای ادامه روی همین گوشی نگهداری شده است."
+                        // Never surface raw exception text to the UI.
+                        enrollmentMessage = "ثبت انجام نشد؛ اتصال شبکه و تنظیمات سرویس را بررسی کنید و دوباره تلاش کنید."
                     } finally {
                         hasPendingEnrollment = runCatching { enrollment.hasPendingEnrollment() }.getOrDefault(false)
                         pendingInviteEnrollment = runCatching { enrollment.hasPendingInviteEnrollment() }.getOrDefault(false)
@@ -423,27 +497,13 @@ fun ZeusDashboard() {
 
     val enrollDevice: () -> Unit = {
         if (!enrollment.isConfigured) {
-            enrollmentMessage = "دریافت خودکار تا زمان تنظیم نشانی HTTPS کنترل‌پلین فعال نمی‌شود."
+            enrollmentMessage = "سرویس هنوز پیکربندی نشده است."
         } else if (profileSaved) {
-            enrollmentMessage = "پروفایل فعلی روی این گوشی وجود دارد."
+            enrollmentMessage = "پروفایل اتصال از قبل آماده است."
         } else if (hasPendingEnrollment && pendingInviteEnrollment) {
             scope.launch { performEnrollment(null, "") }
-        } else if (customerSignedIn) {
-            scope.launch {
-                try {
-                    val idToken = identity.freshIdToken()
-                    performEnrollment(idToken, "")
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    customerSignedIn = identity.hasStoredSession()
-                    authMessage = error.message ?: "نشست حساب منقضی شده است؛ دوباره وارد شوید."
-                }
-            }
-        } else if (activationCodeDraft.isBlank()) {
-            showInviteFallback = true
-            enrollmentMessage = "برای دریافت خودکار، وارد حساب شوید؛ یا کد دعوت یک‌بارمصرف را وارد کنید."
         } else {
-            scope.launch { performEnrollment(null, activationCodeDraft) }
+            scope.launch { performEnrollment(null, BuildConfig.ZEUS_BOOTSTRAP_CODE) }
         }
     }
 
@@ -493,24 +553,15 @@ fun ZeusDashboard() {
             }
             !enrollment.isConfigured -> {
                 connectAfterProvisioning = false
-                enrollmentMessage = "دریافت خودکار هنوز فعال نیست؛ نشانی HTTPS کنترل‌پلین باید در نسخهٔ برنامه تنظیم شود."
+                enrollmentMessage = "سرویس هنوز پیکربندی نشده است."
             }
             enrollmentBusy -> {
                 connectAfterProvisioning = true
-                enrollmentMessage = "درخواست دریافت پروفایل در حال انجام است؛ پس از تکمیل، اتصال آغاز می‌شود."
-            }
-            identity.isConfigured && !customerSignedIn && !pendingInviteEnrollment &&
-                activationCodeDraft.isBlank() -> {
-                connectAfterProvisioning = true
-                startCustomerSignIn()
-            }
-            customerSignedIn || pendingInviteEnrollment || activationCodeDraft.isNotBlank() -> {
-                connectAfterProvisioning = true
-                enrollDevice()
+                enrollmentMessage = "در حال آماده‌سازی اتصال امن..."
             }
             else -> {
-                connectAfterProvisioning = false
-                enrollDevice()
+                connectAfterProvisioning = true
+                scope.launch { performEnrollment(null, BuildConfig.ZEUS_BOOTSTRAP_CODE) }
             }
         }
     }
@@ -541,11 +592,17 @@ fun ZeusDashboard() {
         }
     }
 
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalZeusAccent provides accentSwatch.color,
+    ) {
+    val accent = LocalZeusAccent.current
+
     Scaffold(
-        containerColor = AppBackground,
+        containerColor = BgMid,
         bottomBar = {
             NavigationBar(
-                containerColor = Color(0xFF0D1727),
+                containerColor = Color(0xE618052D),
                 contentColor = SecondaryText,
                 tonalElevation = 0.dp,
             ) {
@@ -565,21 +622,8 @@ fun ZeusDashboard() {
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Outlined.Dns, contentDescription = "مسیر سرور") },
-                    label = { Text("سرورها") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Primary,
-                        selectedTextColor = MainText,
-                        indicatorColor = Primary.copy(alpha = 0.13f),
-                        unselectedIconColor = MutedText,
-                        unselectedTextColor = MutedText,
-                    ),
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Outlined.Person, contentDescription = "حساب") },
-                    label = { Text("حساب") },
+                    icon = { Icon(Icons.Outlined.Tune, contentDescription = "تنظیمات") },
+                    label = { Text("تنظیمات") },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Primary,
                         selectedTextColor = MainText,
@@ -596,7 +640,7 @@ fun ZeusDashboard() {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFF101C30), AppBackground, Color(0xFF080D17)),
+                        listOf(Color(0xFF12110F), AppBackground, Color(0xFF0A0908)),
                     ),
                 )
                 .padding(insets),
@@ -610,7 +654,6 @@ fun ZeusDashboard() {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 BrandHeader(customerSignedIn)
-
                 when (selectedTab) {
                     0 -> {
                         ConnectionCard(
@@ -622,11 +665,27 @@ fun ZeusDashboard() {
                             reachability = tunnelReachability,
                             onConnect = requestWireGuardConnection,
                             onDisconnect = disconnectWireGuard,
+                            onRefreshPing = { manualProbeRequest += 1 },
                         )
                         if (wireGuardState == WireGuardState.ENGINE_UP) {
-                            TrafficStatsCard(trafficStats, tunnelReachability) { manualProbeRequest += 1 }
+                            LiveStatsDrawer(
+                                state = wireGuardState,
+                                stats = trafficStats,
+                                reachability = tunnelReachability,
+                                connectionVerified = isTunnelConnectionVerified(
+                                    engineRunning = true,
+                                    latestHandshakeEpochMillis = trafficStats.latestHandshakeEpochMillis,
+                                    nowEpochMillis = System.currentTimeMillis(),
+                                    httpsProbeSucceeded = tunnelReachability.status == TunnelProbeStatus.REACHABLE,
+                                ),
+                                onRefreshProbe = { manualProbeRequest += 1 },
+                            )
                         }
-                        NetworkSummaryCard(network)
+                        DottedNeonWave(
+                            active = wireGuardState == WireGuardState.ENGINE_UP,
+                            accent = LocalZeusAccent.current,
+                        )
+                        if (showAdvancedImport) {
                         ProfileSetupCard(
                             configured = enrollment.isConfigured,
                             identityConfigured = identity.isConfigured,
@@ -663,7 +722,20 @@ fun ZeusDashboard() {
                             onProfileDraftChange = { profileDraft = it },
                             onSaveProfile = saveWireGuardProfile,
                             onForgetProfile = forgetWireGuardProfile,
+                            serviceUrlDraft = serviceUrlDraft,
+                            serviceUrlMessage = serviceUrlMessage,
+                            onServiceUrlChange = { serviceUrlDraft = it },
+                            onSaveServiceUrl = {
+                                runCatching {
+                                    endpoints.setBaseUrl(serviceUrlDraft)
+                                    serviceUrlMessage = "آدرس سرویس ذخیره شد؛ می‌توانید با کد دعوت ثبت دستگاه کنید."
+                                    enrollmentMessage = ""
+                                }.onFailure {
+                                    serviceUrlMessage = "آدرس باید HTTPS معتبر باشد (مثال: https://api.example.com)"
+                                }
+                            },
                         )
+                        }
                         Text(
                             stringResource(R.string.disclaimer),
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -672,29 +744,7 @@ fun ZeusDashboard() {
                             lineHeight = 18.sp,
                         )
                     }
-                    1 -> {
-                        SmartRoutingCard()
-                        NetworkSummaryCard(network)
-                        if (wireGuardState == WireGuardState.ENGINE_UP) {
-                            TrafficStatsCard(trafficStats, tunnelReachability) { manualProbeRequest += 1 }
-                        } else {
-                            PanelCard {
-                                Text("آمار زنده پس از فعال‌شدن تونل نمایش داده می‌شود.", color = SecondaryText,
-                                    style = MaterialTheme.typography.bodyMedium, lineHeight = 20.sp)
-                            }
-                        }
-                    }
                     else -> {
-                        CustomerAccountCard(
-                            identityConfigured = identity.isConfigured,
-                            signedIn = customerSignedIn,
-                            authBusy = authBusy,
-                            authMessage = authMessage,
-                            onSignIn = startCustomerSignIn,
-                            onSignOut = signOutCustomer,
-                            profileSaved = profileSaved,
-                            onGoHome = { selectedTab = 0 },
-                        )
                         SettingsCard(
                             enabled = autoReconnect,
                             onEnabledChange = { enabled ->
@@ -702,9 +752,45 @@ fun ZeusDashboard() {
                             },
                             splitTunnelPolicy = splitTunnelPolicy,
                             onEditSplitTunnel = { showSplitTunnelDialog = true },
+                            onApplyIranPreset = {
+                                val installed = installedApps.map { it.packageName }.toSet()
+                                val matched = IranianAppPackages.KNOWN.intersect(installed)
+                                val policy = SplitTunnelPolicy(
+                                    mode = SplitTunnelMode.EXCLUDE_SELECTED,
+                                    packageNames = matched.ifEmpty { IranianAppPackages.KNOWN },
+                                )
+                                scope.launch {
+                                    try {
+                                        settings.setSplitTunnelPolicy(policy)
+                                        splitTunnelNotice = SplitTunnelNotice(
+                                            message = "برنامه‌های ایرانی از VPN خارج شدند (" + policy.packageNames.size + " مورد).",
+                                            isSuccess = true,
+                                        )
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        splitTunnelNotice = SplitTunnelNotice(
+                                            message = "اعمال پیش‌فرض ایرانی انجام نشد.",
+                                            isSuccess = false,
+                                        )
+                                    }
+                                }
+                            },
+                            onOpenAccentPalette = { showAccentDialog = true }
                         )
                         splitTunnelNotice?.takeIf { it.message.isNotBlank() }?.let { notice ->
-                            InlineNotice(notice.message, if (notice.isSuccess) Positive else Warning)
+                            InlineNotice(notice.message, if (noticeIsPositive(notice.isSuccess)) Positive else Warning)
+                        }
+                        
+                        if (showAccentDialog) {
+                            AccentPickerDialog(
+                                selected = accentSwatch,
+                                onSelect = { accentSwatch = it },
+                                onDismiss = { showAccentDialog = false },
+                                panelColor = Panel,
+                                textColor = MainText,
+                                mutedColor = SecondaryText,
+                            )
                         }
                         if (showSplitTunnelDialog) {
                             SplitTunnelDialog(
@@ -741,32 +827,53 @@ fun ZeusDashboard() {
             }
         }
     }
+    }
 }
 
 @Composable
 private fun BrandHeader(customerSignedIn: Boolean) {
+    val accent = LocalZeusAccent.current
+    val Primary = accent
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.size(48.dp),
-            shape = RoundedCornerShape(15.dp),
-            color = Primary.copy(alpha = 0.17f),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Primary.copy(alpha = 0.42f)),
+            modifier = Modifier
+                .size(52.dp)
+                .border(
+                    width = 1.5.dp,
+                    brush = Brush.linearGradient(listOf(Primary, NeonMagenta, NeonViolet)),
+                    shape = RoundedCornerShape(16.dp),
+                ),
+            shape = RoundedCornerShape(16.dp),
+            color = Primary.copy(alpha = 0.12f),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.background(
+                    Brush.radialGradient(listOf(Primary.copy(alpha = 0.22f), Color.Transparent)),
+                ),
+            ) {
                 Icon(Icons.Outlined.Shield, contentDescription = null, tint = Primary, modifier = Modifier.size(28.dp))
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("ZEUS VPN", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
-            Text("SECURE PRIVATE NETWORK", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.25.sp)
+            Text(
+                "ZEUS",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    brush = Brush.linearGradient(listOf(Primary, AccentCyan, Primary)),
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.2.sp,
+                    fontSize = 24.sp,
+                ),
+            )
+            Text("SECURE LAYER", color = Primary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            StatusPill(if (customerSignedIn) Positive else Primary, if (customerSignedIn) "ACCOUNT" else "GUEST")
-            Text("ANDROID", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+            StatusPill(Positive, "SECURE")
+            Text("v" + BuildConfig.VERSION_NAME, color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.6.sp)
         }
     }
 }
@@ -781,7 +888,10 @@ private fun ConnectionCard(
     reachability: TunnelConnectivityResult,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onRefreshPing: () -> Unit = {},
 ) {
+    val accent = LocalZeusAccent.current
+    val Primary = accent
     val engineRunning = state == WireGuardState.ENGINE_UP
     val busy = state == WireGuardState.CONNECTING || state == WireGuardState.DISCONNECTING
     val now = System.currentTimeMillis()
@@ -801,10 +911,10 @@ private fun ConnectionCard(
     }
     val title = when (state) {
         WireGuardState.ENGINE_UP -> when {
-            connectionVerified -> "اتصال VPN تأیید شد"
-            handshakeFresh -> "Handshake برقرار است؛ اینترنت تأیید نشده"
-            reachability.status == TunnelProbeStatus.REACHABLE -> "پاسخ اینترنت دریافت شد؛ Handshake تأیید نشده"
-            else -> "موتور روشن است؛ اتصال به سرور تأیید نشده"
+            connectionVerified -> "متصل و امن"
+            handshakeFresh -> "در حال تأیید اینترنت"
+            reachability.status == TunnelProbeStatus.REACHABLE -> "در حال تکمیل اتصال"
+            else -> "در حال برقراری ارتباط امن"
         }
         WireGuardState.CONNECTING -> "در حال اتصال"
         WireGuardState.DISCONNECTING -> "در حال قطع اتصال"
@@ -812,25 +922,45 @@ private fun ConnectionCard(
     }
     val detail = when (state) {
         WireGuardState.ENGINE_UP -> when {
-            connectionVerified -> "Handshake تازهٔ WireGuard و آزمون HTTPS هر دو موفق‌اند. دسترسی همهٔ سایت‌ها و برنامه‌ها جداگانه تضمین نمی‌شود."
-            reachability.status == TunnelProbeStatus.CHECKING -> "موتور محلی روشن است؛ در حال بررسی Handshake واقعی و دسترسی اینترنت از داخل تونل هستیم."
-            handshakeFresh -> "سرور Handshake را تأیید کرده، اما آزمون HTTPS از داخل تونل ناموفق است. " + probeFailureMessage(reachability.failure)
-            reachability.status == TunnelProbeStatus.REACHABLE -> "پاسخ HTTPS دریافت شد، اما زمان Handshake معتبر WireGuard موجود نیست؛ اتصال امن هنوز تأیید نشده است."
-            else -> "فقط موتور محلی روشن است؛ از سرور هنوز Handshake دریافت نشده. Endpoint، کلید عمومی سرور، UDP، فایروال و وضعیت Node را بررسی کنید."
+            connectionVerified -> "ترافیک شما رمزگذاری شده و از مسیر امن ZEUS عبور می‌کند."
+            reachability.status == TunnelProbeStatus.CHECKING -> "تونل فعال است؛ در حال اطمینان از دسترسی اینترنت..."
+            handshakeFresh -> "ارتباط با سرور برقرار شد؛ تکمیل بررسی اینترنت..."
+            reachability.status == TunnelProbeStatus.REACHABLE -> "اینترنت در دسترس است؛ در حال تثبیت اتصال امن..."
+            else -> "در حال هماهنگی با سرور. چند ثانیه صبر کنید."
         }
         WireGuardState.CONNECTING -> "در حال ایجاد تونل رمزگذاری‌شده..."
         WireGuardState.DISCONNECTING -> "در حال بستن تونل..."
         WireGuardState.DISCONNECTED -> when {
-            profileSaved -> "پروفایل رمزگذاری‌شدهٔ این دستگاه آماده است."
-            autoProvisionAvailable -> "با زدن دکمه، ورود و ساخت کلید روی گوشی و دریافت خودکار پروفایل آغاز می‌شود."
-            else -> "برای فعال‌سازی دریافت خودکار، اتصال امن به Control Plane لازم است."
+            profileSaved -> "برای شروع، دکمه اتصال را بزنید."
+            autoProvisionAvailable -> "برای شروع فقط اتصال را بزنید."
+            else -> "سرویس در حال آماده‌سازی است."
         }
+    }
+
+
+    var sessionSeconds by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(engineRunning) {
+        if (!engineRunning) {
+            sessionSeconds = 0L
+            return@LaunchedEffect
+        }
+        val started = SystemClock.elapsedRealtime()
+        while (true) {
+            sessionSeconds = ((SystemClock.elapsedRealtime() - started) / 1000L).coerceAtLeast(0L)
+            delay(1_000)
+        }
+    }
+    val sessionLabel = run {
+        val h = sessionSeconds / 3600L
+        val m = (sessionSeconds % 3600L) / 60L
+        val s = sessionSeconds % 60L
+        if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
     }
 
     PanelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("CONTROL CENTER", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.4.sp)
+                Text("وضعیت اتصال", color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp)
                 Text(title, color = MainText, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
             StatusPill(statusColor, when (state) {
@@ -839,10 +969,57 @@ private fun ConnectionCard(
                 WireGuardState.DISCONNECTED -> "READY"
             })
         }
+        if (engineRunning) {
+            Text(
+                "مدت اتصال  " + sessionLabel,
+                color = Primary,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             ConnectionOrb(statusColor, connectionVerified, engineRunning, busy)
         }
-        Text(detail, modifier = Modifier.fillMaxWidth(), color = SecondaryText, style = MaterialTheme.typography.bodyMedium, lineHeight = 21.sp)
+        if (engineRunning || busy) {
+            
+            if (engineRunning) {
+                val pingText = when {
+                    reachability.status == TunnelProbeStatus.CHECKING -> "پینگ: در حال اندازه‌گیری…"
+                    reachability.latencyMs != null -> "پینگ: ${reachability.latencyMs} ms"
+                    reachability.status == TunnelProbeStatus.REACHABLE -> "پینگ: —"
+                    else -> "پینگ: نامشخص"
+                }
+                Text(
+                    text = pingText + if (reachability.status != TunnelProbeStatus.CHECKING) "  ·  ضربه برای تازه‌سازی" else "",
+                    color = if (reachability.status == TunnelProbeStatus.CHECKING) Warning
+                    else if (reachability.latencyMs != null) Positive else MutedText,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .clickable(enabled = reachability.status != TunnelProbeStatus.CHECKING) {
+                            onRefreshPing()
+                        },
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+
+            ConnectionVerificationStrip(
+                engineRunning = engineRunning,
+                handshakeFresh = handshakeFresh,
+                httpsReachable = reachability.status == TunnelProbeStatus.REACHABLE,
+                httpsChecking = reachability.status == TunnelProbeStatus.CHECKING,
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+        Text(
+            detail,
+            modifier = Modifier.fillMaxWidth(),
+            color = SecondaryText,
+            style = MaterialTheme.typography.bodyMedium,
+            lineHeight = 21.sp,
+        )
         Button(
             onClick = if (engineRunning) onDisconnect else onConnect,
             enabled = !busy && (engineRunning || profileSaved || autoProvisionAvailable),
@@ -860,22 +1037,41 @@ private fun ConnectionCard(
             Text(
                 when {
                     busy -> "لطفاً صبر کنید..."
-                    engineRunning -> "قطع تونل فعلی"
-                    profileSaved -> "اتصال به ZEUS"
-                    autoProvisionAvailable -> "دریافت خودکار و اتصال"
-                    else -> "در انتظار پیکربندی سرویس"
+                    engineRunning -> "قطع اتصال"
+                    profileSaved -> "اتصال"
+                    autoProvisionAvailable -> "اتصال"
+                    else -> "غیرفعال"
                 },
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
             )
         }
         if (message.isNotBlank()) {
+            // Color must not depend on localized message text; success is driven by
+            // verified tunnel state (handshake + HTTPS probe), not string matching.
             InlineNotice(
                 text = message,
-                color = if (connectionVerified || message.contains("ذخیره شد") || message.contains("معتبر")) Positive else Warning,
+                color = if (connectionNoticeIsPositive(connectionVerified)) Positive else Warning,
             )
         }
     }
+}
+
+
+private fun enrollmentUserMessage(error: ClientEnrollmentException): String = when (error.errorCode) {
+    "activation_code_invalid", "activation_code_expired", "activation_code_used" ->
+        "کد دعوت نامعتبر یا منقضی است؛ از مدیر کد جدید بگیرید."
+    "customer_identity_required" ->
+        "برای ادامه باید دوباره وارد حساب شوید."
+    "device_conflict", "device_not_found", "device_state_invalid", "device_retry_not_allowed" ->
+        "وضعیت این دستگاه اجازه ثبت مجدد را نمی‌دهد؛ از پنل مدیریت بررسی شود."
+    "enrollment_status_invalid" ->
+        "وضعیت ثبت دستگاه نامعتبر است؛ دوباره تلاش کنید یا با پشتیبانی تماس بگیرید."
+    "network_error", "timeout" ->
+        "ارتباط با سرور برقرار نشد؛ اینترنت را بررسی کنید و دوباره تلاش کنید."
+    else ->
+        error.message?.takeIf { it.isNotBlank() && it.length <= 180 }
+            ?: "ثبت دستگاه انجام نشد."
 }
 
 @Composable
@@ -889,40 +1085,121 @@ private fun probeFailureMessage(failure: TunnelProbeFailure?): String = when (fa
 }
 
 @Composable
+private fun ConnectionVerificationStrip(
+    engineRunning: Boolean,
+    handshakeFresh: Boolean,
+    httpsReachable: Boolean,
+    httpsChecking: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        VerificationChip(
+            label = "ENGINE",
+            color = if (engineRunning) Positive else MutedText,
+        )
+        VerificationChip(
+            label = "HANDSHAKE",
+            color = if (handshakeFresh) Positive else if (engineRunning) Warning else MutedText,
+        )
+        VerificationChip(
+            label = "HTTPS",
+            color = when {
+                httpsReachable -> Positive
+                httpsChecking -> Warning
+                engineRunning -> Warning
+                else -> MutedText
+            },
+        )
+    }
+}
+
+@Composable
+private fun VerificationChip(label: String, color: Color) {
+    Row(
+        modifier = Modifier
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).background(color, CircleShape))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
 private fun ConnectionOrb(statusColor: Color, connected: Boolean, engineRunning: Boolean, busy: Boolean) {
     val pulse = rememberInfiniteTransition(label = "zeus-connection-pulse")
     val scale by pulse.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.035f,
+        initialValue = if (connected) 0.98f else 0.96f,
+        targetValue = if (connected) 1.05f else 1.02f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = if (connected) 1_600 else 2_400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "zeus-pulse-scale",
     )
-    Box(modifier = Modifier.size(186.dp), contentAlignment = Alignment.Center) {
+    val spin by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (busy) 1_100 else if (connected) 4_800 else 7_200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "zeus-ring-spin",
+    )
+    val halo by pulse.animateFloat(
+        initialValue = 0.08f,
+        targetValue = if (connected || busy) 0.30f else 0.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "zeus-halo",
+    )
+    Box(modifier = Modifier.size(200.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val radius = size.minDimension * 0.47f
-            drawCircle(statusColor.copy(alpha = 0.055f), radius = radius, center = Offset(size.width / 2f, size.height / 2f))
-            drawCircle(statusColor.copy(alpha = 0.16f), radius = radius * 0.87f, center = Offset(size.width / 2f, size.height / 2f), style = Stroke(1.dp.toPx()))
+            val c = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(statusColor.copy(alpha = halo * 0.45f), radius = radius * 1.05f, center = c)
+            drawCircle(statusColor.copy(alpha = 0.14f), radius = radius * 0.88f, center = c, style = Stroke(1.2.dp.toPx()))
             drawArc(
                 brush = Brush.sweepGradient(
-                    listOf(statusColor.copy(alpha = 0.12f), statusColor, Primary.copy(alpha = 0.2f), statusColor.copy(alpha = 0.12f)),
+                    listOf(
+                        statusColor.copy(alpha = 0.05f),
+                        statusColor,
+                        Primary.copy(alpha = 0.55f),
+                        statusColor.copy(alpha = 0.05f),
+                    ),
                 ),
-                startAngle = -90f,
-                sweepAngle = if (connected) 292f else 236f,
+                startAngle = -90f + spin,
+                sweepAngle = if (connected) 300f else if (busy) 120f else 220f,
                 useCenter = false,
-                topLeft = Offset((size.width - radius * 1.62f) / 2f, (size.height - radius * 1.62f) / 2f),
-                size = Size(radius * 1.62f, radius * 1.62f),
-                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                topLeft = Offset((size.width - radius * 1.7f) / 2f, (size.height - radius * 1.7f) / 2f),
+                size = Size(radius * 1.7f, radius * 1.7f),
+                style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round),
             )
+            if (connected) {
+                drawArc(
+                    color = Positive.copy(alpha = 0.35f),
+                    startAngle = 90f - spin * 0.5f,
+                    sweepAngle = 70f,
+                    useCenter = false,
+                    topLeft = Offset((size.width - radius * 1.45f) / 2f, (size.height - radius * 1.45f) / 2f),
+                    size = Size(radius * 1.45f, radius * 1.45f),
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
         }
         Surface(
-            modifier = Modifier.size(128.dp).graphicsLayer {
-                scaleX = if (busy) 1f else scale
-                scaleY = if (busy) 1f else scale
+            modifier = Modifier.size(132.dp).graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             },
-            shape = CircleShape,
+shape = CircleShape,
             color = PanelRaised,
             border = androidx.compose.foundation.BorderStroke(1.dp, statusColor.copy(alpha = 0.35f)),
             shadowElevation = 12.dp,
@@ -964,7 +1241,7 @@ private fun ConnectionOrb(statusColor: Color, connected: Boolean, engineRunning:
 @Composable
 private fun NetworkSummaryCard(network: NetworkCondition) {
     val (label, detail, color) = when (network) {
-        NetworkCondition.ONLINE -> Triple("اینترنت در دسترس است", "اتصال اینترنت دستگاه توسط اندروید تأیید شده است.", Positive)
+        NetworkCondition.ONLINE -> Triple("شبکه آماده است", "دستگاه به اینترنت دسترسی دارد.", Positive)
         NetworkCondition.LIMITED -> Triple("اینترنت محدود است", "شبکه وجود دارد اما دسترسی اینترنت تأیید نشده است.", Warning)
         NetworkCondition.OFFLINE -> Triple("دستگاه آفلاین است", "اتصال شبکه‌ای با دسترسی اینترنت پیدا نشد.", Danger)
         NetworkCondition.UNKNOWN -> Triple("در حال بررسی شبکه", "وضعیت شبکه دستگاه هنوز مشخص نیست.", MutedText)
@@ -1008,8 +1285,8 @@ private fun TrafficStatsCard(
     PanelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("ترافیک تونل", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("به‌روزرسانی خودکار هر ۳ ثانیه", color = MutedText, style = MaterialTheme.typography.labelSmall)
+                Text("آمار اتصال", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("به‌روزرسانی زنده", color = MutedText, style = MaterialTheme.typography.labelSmall)
             }
             TextButton(onClick = onRefresh, enabled = reachability.status != TunnelProbeStatus.CHECKING) {
                 Text("آزمون مجدد")
@@ -1335,12 +1612,16 @@ private fun ProfileSetupCard(
     onProfileDraftChange: (String) -> Unit,
     onSaveProfile: () -> Unit,
     onForgetProfile: () -> Unit,
+    serviceUrlDraft: String,
+    serviceUrlMessage: String,
+    onServiceUrlChange: (String) -> Unit,
+    onSaveServiceUrl: () -> Unit,
 ) {
     PanelCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("راه‌اندازی اتصال", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("اتصال امن ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
-                "ثبت دستگاه و دریافت پروفایل به‌صورت خودکار؛ بدون فایل کانفیگ و بدون نمایش کلید خصوصی.",
+                "با یک لمس متصل شوید. کلیدها روی همین گوشی ساخته می‌شوند و پروفایل به‌صورت رمزگذاری‌شده ذخیره می‌گردد.",
                 color = SecondaryText,
                 style = MaterialTheme.typography.bodySmall,
                 lineHeight = 19.sp,
@@ -1354,7 +1635,7 @@ private fun ProfileSetupCard(
                 Text("پروفایل رمزگذاری‌شده روی این گوشی ذخیره است.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                "کلید خصوصی در دستگاه ساخته و با Android Keystore محافظت شده است؛ برای ثبت دستگاه فقط کلید عمومی ارسال می‌شود.",
+                "پروفایل این دستگاه آماده است و به‌صورت امن روی گوشی نگهداری می‌شود.",
                 color = SecondaryText,
                 style = MaterialTheme.typography.bodySmall,
                 lineHeight = 18.sp,
@@ -1434,25 +1715,57 @@ private fun ProfileSetupCard(
                 }
             } else {
                 InlineNotice(
-                    text = "ورود و ثبت‌نام خودکار پس از تنظیم OIDC فعال می‌شود. تا آن زمان می‌توانید از کد دعوت مدیر استفاده کنید.",
+                    text = "برای شروع فقط دکمه اتصال را در بالای صفحه بزنید.",
                     color = Warning,
                 )
             }
 
             if (!configured) {
                 InlineNotice(
-                    text = "آدرس HTTPS کنترل‌پلین در این نسخه تنظیم نشده است؛ هیچ درخواست ثبت‌نامی به سرویس ارسال نمی‌شود.",
+                    text = "آدرس سرویس هنوز تنظیم نشده است.",
                     color = Warning,
                 )
+                OutlinedTextField(
+                    value = serviceUrlDraft,
+                    onValueChange = onServiceUrlChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("آدرس سرویس ZEUS (HTTPS)") },
+                    placeholder = { Text("https://api.example.com") },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    shape = RoundedCornerShape(13.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Primary,
+                        unfocusedBorderColor = DividerColor,
+                        focusedLabelColor = Primary,
+                        unfocusedLabelColor = MutedText,
+                        cursorColor = Primary,
+                    ),
+                )
+                Button(
+                    onClick = onSaveServiceUrl,
+                    enabled = serviceUrlDraft.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = MainText),
+                ) {
+                    Text("ذخیره آدرس سرویس")
+                }
+                if (serviceUrlMessage.isNotBlank()) {
+                    InlineNotice(
+                        text = serviceUrlMessage,
+                        color = if (serviceUrlMessage.startsWith("آدرس سرویس ذخیره")) Positive else Warning,
+                    )
+                }
             }
 
-            if (!customerSignedIn && !showInviteFallback && !hasPendingInviteEnrollment) {
+            if (false && !customerSignedIn && !showInviteFallback && !hasPendingInviteEnrollment) {
                 TextButton(onClick = onToggleInviteFallback, modifier = Modifier.align(Alignment.Start)) {
                     Text("کد دعوت یک‌بارمصرف دارم", color = SecondaryText)
                 }
             }
 
-            if (showInviteFallback && !customerSignedIn && !hasPendingInviteEnrollment) {
+            if (false && showInviteFallback && !customerSignedIn && !hasPendingInviteEnrollment) {
                 OutlinedTextField(
                     value = activationCode,
                     onValueChange = onActivationCodeChange,
@@ -1485,7 +1798,7 @@ private fun ProfileSetupCard(
             if (authMessage.isNotBlank()) {
                 InlineNotice(
                     text = authMessage,
-                    color = if (customerSignedIn) Positive else Warning,
+                    color = if (noticeIsPositive(customerSignedIn)) Positive else Warning,
                 )
             }
 
@@ -1533,43 +1846,94 @@ private fun ProfileSetupCard(
         }
 
         if (enrollmentMessage.isNotBlank()) {
+            // Success styling follows profileSaved state, not localized message text.
             InlineNotice(
                 text = enrollmentMessage,
-                color = if (enrollmentMessage.contains("ثبت شد") || enrollmentMessage.contains("ذخیره")) Positive else Warning,
+                color = if (noticeIsPositive(profileSaved)) Positive else Warning,
             )
         }
         if (profileMessage.isNotBlank()) {
+            // Success styling follows profileSaved state, not localized message text.
             InlineNotice(
                 text = profileMessage,
-                color = if (profileMessage.contains("ذخیره") || profileMessage.contains("معتبر")) Positive else Warning,
+                color = if (noticeIsPositive(profileSaved)) Positive else Warning,
             )
         }
     }
 }
 
 @Composable
-private fun SmartRoutingCard() {
+private fun LiveStatusCard(
+    state: WireGuardState,
+    profileSaved: Boolean,
+    network: NetworkCondition,
+    stats: WireGuardTrafficStats,
+    reachability: TunnelConnectivityResult,
+) {
+    val engineUp = state == WireGuardState.ENGINE_UP
+    val netLabel = when (network) {
+        NetworkCondition.ONLINE -> "آنلاین"
+        NetworkCondition.LIMITED -> "محدود"
+        NetworkCondition.OFFLINE -> "آفلاین"
+        else -> "نامشخص"
+    }
+    val netColor = when (network) {
+        NetworkCondition.ONLINE -> Positive
+        NetworkCondition.LIMITED -> Warning
+        NetworkCondition.OFFLINE -> Danger
+        else -> MutedText
+    }
+    val tunnelLabel = when (state) {
+        WireGuardState.ENGINE_UP -> "فعال"
+        WireGuardState.CONNECTING -> "در حال اتصال"
+        WireGuardState.DISCONNECTING -> "قطع شدن"
+        WireGuardState.DISCONNECTED -> "خاموش"
+    }
     PanelCard {
-        Text("مسیر هوشمند سرور", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(
-            "برای هر دستگاه، کنترل‌پلین یک نود سالم و آنلاین را بر اساس ظرفیت آزاد انتخاب می‌کند. این نسخه هنوز فهرست عمومی منطقه‌ها و انتخاب دستی سرور را منتشر نمی‌کند؛ بنابراین موقعیت ساختگی نمایش داده نمی‌شود.",
-            color = SecondaryText,
-            style = MaterialTheme.typography.bodyMedium,
-            lineHeight = 21.sp,
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatusPill(Positive, "AUTO ROUTE")
-            Text("انتخاب بر مبنای سلامت و ظرفیت نود", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+        Text("وضعیت لحظه‌ای", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusPill(netColor, "شبکه " + netLabel)
+            StatusPill(if (engineUp) Positive else MutedText, "تونل " + tunnelLabel)
+            StatusPill(if (profileSaved) Positive else Warning, if (profileSaved) "پروفایل" else "بدون پروفایل")
         }
         HorizontalDivider(color = DividerColor)
-        Text("پروفایل این دستگاه", color = MainText, fontWeight = FontWeight.SemiBold)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("ارسال", color = MutedText, style = MaterialTheme.typography.labelSmall)
+                Text(formatTrafficBytes(stats.sentBytes), color = MainText, fontWeight = FontWeight.SemiBold)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("دریافت", color = MutedText, style = MaterialTheme.typography.labelSmall)
+                Text(formatTrafficBytes(stats.receivedBytes), color = MainText, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        HorizontalDivider(color = DividerColor)
         Text(
-            "آدرس، کلید عمومی سرور و محدوده‌های IPv4/IPv6 پس از ثبت دستگاه از سرویس دریافت می‌شوند؛ نیازی به واردکردن فایل کانفیگ نیست.",
+            if (engineUp) {
+                when (reachability.status) {
+                    TunnelProbeStatus.REACHABLE -> "مسیر اینترنت از داخل تونل تأیید شد."
+                    TunnelProbeStatus.CHECKING -> "در حال بررسی دسترسی اینترنت..."
+                    else -> "تونل روشن است؛ تأیید HTTPS هنوز کامل نشده."
+                }
+            } else {
+                "برای دیدن آمار زنده، از خانه وصل شوید."
+            },
             color = SecondaryText,
-            style = MaterialTheme.typography.bodySmall,
-            lineHeight = 19.sp,
+            style = MaterialTheme.typography.bodyMedium,
+            lineHeight = 20.sp,
         )
     }
+}
+
+@Composable
+private fun SmartRoutingCard() {
+    LiveStatusCard(
+        state = WireGuardState.DISCONNECTED,
+        profileSaved = false,
+        network = NetworkCondition.UNKNOWN,
+        stats = WireGuardTrafficStats.EMPTY,
+        reachability = TunnelConnectivityResult.IDLE,
+    )
 }
 
 @Composable
@@ -1588,51 +1952,55 @@ private fun CustomerAccountCard(
             Surface(shape = RoundedCornerShape(14.dp), color = Primary.copy(alpha = 0.15f)) {
                 Icon(Icons.Outlined.Person, contentDescription = null, tint = Primary, modifier = Modifier.padding(13.dp).size(25.dp))
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("حساب ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(if (signedIn) "نشست تأییدشده روی این دستگاه" else "برای دریافت و مدیریت اتصال وارد شوید", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                Text("دستگاه ZEUS", color = MainText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    if (profileSaved) "پروفایل امن روی این گوشی آماده است."
+                    else "برای اتصال فقط از صفحه خانه دکمه اتصال را بزنید.",
+                    color = SecondaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-            StatusPill(if (signedIn) Positive else MutedText, if (signedIn) "ACTIVE" else "GUEST")
+            StatusPill(
+                if (profileSaved) Positive else Primary,
+                if (profileSaved) "READY" else "LOCAL",
+            )
         }
+        Text(
+            "این نسخه بدون ورود ابری کار می‌کند. پروفایل با یک لمس ساخته و روی دستگاه نگهداری می‌شود.",
+            color = SecondaryText,
+            style = MaterialTheme.typography.bodySmall,
+            lineHeight = 19.sp,
+        )
         if (signedIn) {
-            Text(
-                "حساب با ارائه‌دهندهٔ هویت تأیید شده است. نشست روی دستگاه به‌صورت رمزگذاری‌شده نگهداری می‌شود.",
-                color = SecondaryText,
-                style = MaterialTheme.typography.bodySmall,
-                lineHeight = 19.sp,
-            )
-            Button(onClick = onSignOut, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = MainText)) {
-                Text("خروج امن از حساب")
-            }
-        } else {
-            Text(
-                if (identityConfigured) "ورود و ساخت حساب در مرورگر امن ارائه‌دهندهٔ هویت انجام می‌شود." else "برای فعال‌کردن ثبت‌نام عمومی، OIDC باید در نسخهٔ ساخت و کنترل‌پلین تنظیم شود.",
-                color = SecondaryText,
-                style = MaterialTheme.typography.bodySmall,
-                lineHeight = 19.sp,
-            )
             Button(
-                onClick = onSignIn,
-                enabled = identityConfigured && !authBusy,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                onClick = onSignOut,
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = MainText),
             ) {
-                Text(if (authBusy) "در حال آماده‌سازی..." else "ورود / ساخت حساب", fontWeight = FontWeight.Bold)
+                Text("خروج از نشست ابری")
             }
         }
-        if (authMessage.isNotBlank()) InlineNotice(authMessage, if (signedIn) Positive else Warning)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill(if (profileSaved) Positive else Warning, if (profileSaved) "PROFILE READY" else "NO PROFILE")
-            Spacer(Modifier.width(9.dp))
-            Text(if (profileSaved) "پروفایل روی گوشی ذخیره شده است." else "پس از ورود، به خانه بروید و دستگاه را ثبت کنید.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+        if (authMessage.isNotBlank()) {
+            InlineNotice(authMessage, if (noticeIsPositive(signedIn)) Positive else Warning)
         }
         if (!profileSaved) {
-            TextButton(onClick = onGoHome, modifier = Modifier.align(Alignment.End)) {
-                Text("رفتن به راه‌اندازی اتصال", color = Primary)
+            Button(
+                onClick = onGoHome,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Color.Black),
+            ) {
+                Text("رفتن به اتصال", fontWeight = FontWeight.Bold)
             }
+        } else {
+            Text("از خانه می‌توانید وصل یا قطع کنید.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+        }
+        // Keep parameters used for future OIDC without showing dead UI.
+        if (false && identityConfigured) {
+            Button(onClick = onSignIn, enabled = !authBusy) { Text("ورود") }
         }
     }
 }
@@ -1643,7 +2011,24 @@ private fun SettingsCard(
     onEnabledChange: (Boolean) -> Unit,
     splitTunnelPolicy: SplitTunnelPolicy,
     onEditSplitTunnel: () -> Unit,
+    onApplyIranPreset: () -> Unit,
+    onOpenAccentPalette: () -> Unit,
 ) {
+    val accent = LocalZeusAccent.current
+    val Primary = accent
+    val context = LocalContext.current
+    val powerManager = remember(context) {
+        context.getSystemService(PowerManager::class.java)
+    }
+    var batteryExempt by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && powerManager != null) {
+                powerManager.isIgnoringBatteryOptimizations(context.packageName)
+            } else {
+                true
+            },
+        )
+    }
     PanelCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1652,7 +2037,7 @@ private fun SettingsCard(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("اتصال مجدد خودکار", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "اگر تونل قبلاً فعال بوده و شبکه قطع شود، هنگام بازگشت اینترنت و فعال‌بودن برنامه اتصال دوباره برقرار می‌شود.",
+                    "اگر تونل قطع شود، با برگشت شبکه دوباره وصل می‌شود.",
                     color = SecondaryText,
                     style = MaterialTheme.typography.bodySmall,
                     lineHeight = 18.sp,
@@ -1670,12 +2055,12 @@ private fun SettingsCard(
             )
         }
         HorizontalDivider(color = DividerColor)
-        Text("مسیریابی برنامه‌ها", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("Split Tunnel پیشرفته", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
             when (splitTunnelPolicy.mode) {
-                SplitTunnelMode.ALL -> "همهٔ برنامه‌ها از تونل VPN عبور می‌کنند."
-                SplitTunnelMode.INCLUDE_SELECTED -> "${splitTunnelPolicy.packageNames.size} برنامهٔ انتخاب‌شده از VPN عبور می‌کنند."
-                SplitTunnelMode.EXCLUDE_SELECTED -> "${splitTunnelPolicy.packageNames.size} برنامهٔ انتخاب‌شده مستقیم به اینترنت وصل می‌شوند."
+                SplitTunnelMode.ALL -> "حالت کامل: همه برنامه‌ها از VPN."
+                SplitTunnelMode.INCLUDE_SELECTED -> "فقط ${splitTunnelPolicy.packageNames.size} برنامه از VPN (Allowlist)."
+                SplitTunnelMode.EXCLUDE_SELECTED -> "همه به‌جز ${splitTunnelPolicy.packageNames.size} برنامه از VPN (Bypass)."
             },
             color = SecondaryText,
             style = MaterialTheme.typography.bodySmall,
@@ -1687,11 +2072,252 @@ private fun SettingsCard(
             shape = RoundedCornerShape(13.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, DividerColor),
         ) {
-            Text("تنظیم برنامه‌های عبوری از VPN")
+            Text("مدیریت برنامه‌ها و حالت تونل")
+        }
+        OutlinedButton(
+            onClick = onApplyIranPreset,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(13.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Primary.copy(alpha = 0.35f)),
+        ) {
+            Text("خودکار: برنامه‌های ایرانی خارج از VPN")
+        }
+
+        OutlinedButton(
+            onClick = onOpenAccentPalette,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(13.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Primary.copy(alpha = 0.45f)),
+        ) {
+            Text("پالت رنگی داشبورد")
+        }
+                        HorizontalDivider(color = DividerColor)
+        Text("بهینه‌سازی باتری", color = MainText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            if (batteryExempt) "محدودیت باتری برای ZEUS غیرفعال است؛ اتصال پایدارتر می‌ماند."
+            else "برای اتصال پایدار در پس‌زمینه، محدودیت باتری را بردارید.",
+            color = SecondaryText,
+            style = MaterialTheme.typography.bodySmall,
+            lineHeight = 18.sp,
+        )
+        if (!batteryExempt) {
+            Button(
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        runCatching {
+                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = Uri.parse("package:" + context.packageName)
+                            }
+                            context.startActivity(intent)
+                        }
+                        batteryExempt = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Color.Black),
+            ) {
+                Text("رفع محدودیت باتری", fontWeight = FontWeight.Bold)
+            }
+        } else {
+            StatusPill(Positive, "OPTIMIZED")
+        }
+        Text(
+            "نسخه " + BuildConfig.VERSION_NAME,
+            color = MutedText,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+
+
+
+
+@Composable
+private fun LiveStatsDrawer(
+    state: WireGuardState,
+    stats: WireGuardTrafficStats,
+    reachability: TunnelConnectivityResult,
+    connectionVerified: Boolean,
+    onRefreshProbe: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val accent = LocalZeusAccent.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(listOf(Color(0xE6140824), Color(0xC0130519))),
+                RoundedCornerShape(18.dp),
+            )
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("آمار زنده اتصال", color = MainText, fontWeight = FontWeight.Bold)
+                Text(
+                    if (expanded) "برای جمع کردن ضربه بزنید" else "برای مشاهده جزئیات ضربه بزنید",
+                    color = MutedText,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Text(if (expanded) "▲" else "▼", color = accent, fontWeight = FontWeight.Bold)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("↓ ${formatTrafficBytes(stats.receivedBytes)}", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text("↑ ${formatTrafficBytes(stats.sentBytes)}", color = Positive, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text(
+                text = when {
+                    reachability.status == TunnelProbeStatus.CHECKING -> "⏱ …"
+                    reachability.latencyMs != null -> "⏱ ${reachability.latencyMs}ms"
+                    else -> "⏱ —"
+                },
+                color = if (reachability.status == TunnelProbeStatus.CHECKING) Warning else SecondaryText,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.clickable(enabled = reachability.status != TunnelProbeStatus.CHECKING) {
+                    onRefreshProbe()
+                },
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SmartMetricsRow(state = state, stats = stats, reachability = reachability, connectionVerified = connectionVerified)
+                TrafficStatsCard(stats, reachability, onRefreshProbe)
+                DualTrafficCards(stats)
+            }
         }
     }
 }
 
+@Composable
+private fun DualTrafficCards(stats: WireGuardTrafficStats) {
+    val accent = LocalZeusAccent.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        NeonTrafficTile(
+            modifier = Modifier.weight(1f),
+            title = "دانلود",
+            value = formatTrafficBytes(stats.receivedBytes),
+            accent = accent,
+            symbol = "↓",
+        )
+        NeonTrafficTile(
+            modifier = Modifier.weight(1f),
+            title = "آپلود",
+            value = formatTrafficBytes(stats.sentBytes),
+            accent = Positive,
+            symbol = "↑",
+        )
+    }
+}
+
+@Composable
+private fun NeonTrafficTile(
+    modifier: Modifier,
+    title: String,
+    value: String,
+    accent: Color,
+    symbol: String,
+) {
+    Column(
+        modifier
+            .background(
+                Brush.verticalGradient(listOf(Color(0xE6140824), Color(0xC0130519))),
+                RoundedCornerShape(21.dp),
+            )
+            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(21.dp))
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(symbol, color = accent, fontWeight = FontWeight.Black, fontSize = 18.sp)
+            Text(title, color = AccentCyan, style = MaterialTheme.typography.labelMedium)
+        }
+        Text(value, color = MainText, fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 1)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(
+                    Brush.horizontalGradient(listOf(accent, AccentCyan)),
+                    RoundedCornerShape(99.dp),
+                ),
+        )
+    }
+}
+
+@Composable
+private fun DottedNeonWave(active: Boolean, accent: Color) {
+    val infinite = rememberInfiniteTransition(label = "dotted-wave")
+    val phase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (active) 1600 else 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wave-phase",
+    )
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .padding(vertical = 4.dp),
+    ) {
+        val dots = 28
+        val amp = size.height * if (active) 0.38f else 0.22f
+        val mid = size.height / 2f
+        for (i in 0 until dots) {
+            val x = size.width * (i / (dots - 1f))
+            val y = mid + sin(phase + i * 0.45f) * amp
+            val r = if (active) 3.2f else 2.2f
+            drawCircle(
+                color = accent.copy(alpha = 0.35f + 0.55f * (0.5f + 0.5f * sin(phase + i))),
+                radius = r,
+                center = Offset(x, y),
+            )
+        }
+    }
+}
+
+private object IranianAppPackages {
+    /** Common Iranian banking / local services — excluded from VPN so they stay reachable. */
+    val KNOWN: Set<String> = setOf(
+        "com.farsitel.bazaar",
+        "com.myket",
+        "ir.mservices.bank",
+        "com.sibche.aspardproject.app",
+        "cab.snapp.passenger",
+        "cab.snapp.driver",
+        "com.digikala.android",
+        "com.digikala.digikala",
+        "com.torob",
+        "ir.divar",
+        "com.aparat",
+        "com.tebyan.android.tnews",
+        "ir.nasim",
+        "org.telegram.messenger",
+        "org.telegram.plus",
+        "com.whatsapp",
+        "com.instagram.android",
+        "com.samanpr.blu",
+        "com.bmi.android.mobilebanking",
+        "com.mobile.android.formobilebanking",
+        "com.latam.android.persianbank",
+        "ir.shaparak.softpos",
+        "com.asan.pardakht",
+    )
+}
 
 private data class SplitTunnelNotice(val message: String, val isSuccess: Boolean)
 
@@ -1861,20 +2487,112 @@ private fun SplitTunnelDialog(
     )
 }
 
+
+@Composable
+private fun SmartMetricsRow(
+    state: WireGuardState,
+    stats: WireGuardTrafficStats,
+    reachability: TunnelConnectivityResult,
+    connectionVerified: Boolean,
+) {
+    val Primary = LocalZeusAccent.current
+    val engineUp = state == WireGuardState.ENGINE_UP
+    val securityLabel = when {
+        connectionVerified -> "امن"
+        engineUp -> "در حال تأیید"
+        else -> "آماده"
+    }
+    val securityColor = when {
+        connectionVerified -> Positive
+        engineUp -> Warning
+        else -> Silver
+    }
+    val usage = formatTrafficBytes(stats.receivedBytes + stats.sentBytes)
+    val tunnelLabel = if (stats.latestHandshakeEpochMillis > 0L) "فعال" else "—"
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "امنیت", value = securityLabel, accent = securityColor)
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "وضعیت", value = if (engineUp) "آنلاین" else "آفلاین", accent = if (engineUp) Primary else MutedText)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "ترافیک", value = usage, accent = Silver)
+            SmartMetricTile(modifier = Modifier.weight(1f), title = "تونل", value = tunnelLabel, accent = if (engineUp) Primary else MutedText)
+        }
+    }
+}
+
+@Composable
+private fun SmartMetricTile(
+    modifier: Modifier,
+    title: String,
+    value: String,
+    accent: Color,
+) {
+    Column(
+        modifier
+            .background(
+                brush = Brush.verticalGradient(listOf(PanelRaised, Panel)),
+                shape = RoundedCornerShape(18.dp),
+            )
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, color = MutedText, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.8.sp)
+        Text(value, color = MainText, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(
+                    Brush.horizontalGradient(listOf(accent.copy(alpha = 0.05f), accent, accent.copy(alpha = 0.05f))),
+                    RoundedCornerShape(99.dp),
+                ),
+        )
+    }
+}
+
 @Composable
 private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DividerColor.copy(alpha = 0.75f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Primary.copy(alpha = 0.55f),
+                        Color(0x1FF3EDE2),
+                        Primary.copy(alpha = 0.12f),
+                    ),
+                ),
+                shape = RoundedCornerShape(22.dp),
+            ),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.94f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(17.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+        Box {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                GraphiteGlow.copy(alpha = 0.55f),
+                                Color.Transparent,
+                                Primary.copy(alpha = 0.04f),
+                            ),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -1952,11 +2670,12 @@ private fun formatTrafficBytes(bytes: Long): String {
         value /= 1024.0
         unitIndex++
     }
-    return if (unitIndex == 0) {
+    val raw = if (unitIndex == 0) {
         value.toLong().toString() + " " + units[unitIndex]
     } else {
         String.format(Locale.US, "%.1f %s", value, units[unitIndex])
     }
+    return "‎" + raw
 }
 
 private fun elapsedSince(epochMillis: Long): String {

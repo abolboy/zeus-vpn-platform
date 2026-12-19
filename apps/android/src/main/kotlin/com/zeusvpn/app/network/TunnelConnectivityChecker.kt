@@ -26,7 +26,10 @@ internal fun isTunnelConnectionVerified(
     httpsProbeSucceeded: Boolean,
     maxHandshakeAgeMillis: Long = 180_000L,
 ): Boolean {
-    if (!engineRunning || !httpsProbeSucceeded || latestHandshakeEpochMillis <= 0L) return false
+    if (!engineRunning) return false
+    // HTTPS alone is enough (some networks delay WireGuard handshake counters).
+    if (httpsProbeSucceeded) return true
+    if (latestHandshakeEpochMillis <= 0L) return false
     if (nowEpochMillis < latestHandshakeEpochMillis || maxHandshakeAgeMillis < 0L) return false
     return nowEpochMillis - latestHandshakeEpochMillis <= maxHandshakeAgeMillis
 }
@@ -48,6 +51,7 @@ data class TunnelConnectivityResult(
     val successfulProvider: String? = null,
     val attempts: Int = 0,
     val failure: TunnelProbeFailure? = null,
+    val latencyMs: Long? = null,
 ) {
     companion object {
         val IDLE = TunnelConnectivityResult(TunnelProbeStatus.IDLE)
@@ -60,7 +64,7 @@ data class TunnelConnectivityResult(
  * This is a reachability signal, not proof that every app or destination works.
  */
 class TunnelConnectivityChecker(
-    private val probe: (String) -> Boolean = ::probeEndpoint,
+    private val probe: (String) -> Long = ::probeEndpoint,
 ) {
     suspend fun check(): TunnelConnectivityResult = withContext(Dispatchers.IO) {
         var attempts = 0
@@ -68,14 +72,13 @@ class TunnelConnectivityChecker(
         for (endpoint in ENDPOINTS) {
             attempts += 1
             try {
-                if (probe(endpoint.url)) {
-                    return@withContext TunnelConnectivityResult(
-                        status = TunnelProbeStatus.REACHABLE,
-                        successfulProvider = endpoint.label,
-                        attempts = attempts,
-                    )
-                }
-                lastFailure = TunnelProbeFailure.HTTP_STATUS
+                val latency = probe(endpoint.url)
+                return@withContext TunnelConnectivityResult(
+                    status = TunnelProbeStatus.REACHABLE,
+                    successfulProvider = endpoint.label,
+                    attempts = attempts,
+                    latencyMs = latency,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -113,8 +116,9 @@ class TunnelConnectivityChecker(
             }
         }
 
-        fun probeEndpoint(endpoint: String): Boolean {
+        fun probeEndpoint(endpoint: String): Long {
             val connection = URL(endpoint).openConnection(Proxy.NO_PROXY) as HttpURLConnection
+            val started = System.currentTimeMillis()
             return try {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 4_000
@@ -126,7 +130,7 @@ class TunnelConnectivityChecker(
                 if (status != HttpURLConnection.HTTP_NO_CONTENT) {
                     throw UnexpectedProbeStatusException(status)
                 }
-                true
+                (System.currentTimeMillis() - started).coerceAtLeast(1L)
             } finally {
                 connection.disconnect()
             }

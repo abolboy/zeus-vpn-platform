@@ -1,6 +1,6 @@
 package com.zeusvpn.app.vpn
 
-import com.wireguard.config.Config
+import org.amnezia.awg.config.Config
 import java.io.ByteArrayInputStream
 
 /**

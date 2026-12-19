@@ -35,7 +35,7 @@ android {
 
     signingConfigs {
         create("upload") {
-            storeFile = file("keystore/zeus-upload.jks")
+            storeFile = file("${projectDir}/keystore/zeus-upload.jks")
             storePassword = "zeusUpload2026"
             keyAlias = "zeus"
             keyPassword = "zeusUpload2026"

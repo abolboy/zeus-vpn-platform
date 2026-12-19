@@ -1,23 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Adaptive safe zone centered shield, electric cyan on transparent -->
-    <path
-        android:fillColor="#001018"
-        android:pathData="M54,28 L72,36 L72,58 C72,70 64,78 54,82 C44,78 36,70 36,58 L36,36 Z" />
-    <path
-        android:fillColor="#00E5FF"
-        android:pathData="M54,30 L70,37.2 L70,58 C70,68.5 63,75.8 54,79.5 C45,75.8 38,68.5 38,58 L38,37.2 Z" />
-    <path
-        android:fillColor="#0A121C"
-        android:pathData="M54,36 L64,40.5 L64,57 C64,64.5 59.5,69.5 54,72.5 C48.5,69.5 44,64.5 44,57 L44,40.5 Z" />
-    <path
-        android:fillColor="#00E5FF"
-        android:pathData="M52.5,40 L55.5,40 L55.5,66 L52.5,66 Z" />
-    <path
-        android:fillColor="#7AF0FF"
-        android:pathData="M54,34 L56.5,35.2 L54,36.4 L51.5,35.2 Z" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#071326" android:pathData="M54,5 L91,20 V47 C91,72 76,91 54,103 C32,91 17,72 17,47 V20 Z"/>
+    <path android:strokeColor="#27CFFF" android:strokeWidth="2.2" android:fillColor="#0B1C37" android:pathData="M54,9 L87,22 V47 C87,69 74,86 54,98 C34,86 21,69 21,47 V22 Z"/>
+    <path android:fillColor="#D9A83F" android:pathData="M30,31 L34,19 L43,27 L54,14 L65,27 L74,19 L78,31 L74,35 L34,35 Z"/>
+    <path android:fillColor="#FFE7A0" android:pathData="M51,20 L54,16 L57,20 L54,24 Z"/>
+    <path android:fillColor="#F4F8FF" android:pathData="M35,42 L76,42 L72,49 L49,49 L34,64 L61,64 L56,72 L23,72 L48,47 L31,47 Z" android:strokeColor="#36D8FF" android:strokeWidth="0.7"/>
+    <path android:fillColor="#7D4DFF" android:pathData="M60,64 L78,64 L74,72 L55,72 Z"/>
 </vector>

@@ -294,7 +294,7 @@ jobs:
       contents: write
     steps:
       - name: Download APK artifact
-        uses: actions/download-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4-compatible pin via upload style
+        uses: actions/download-artifact@v4
         with:
           name: zeus-vpn-android-debug
           path: dist

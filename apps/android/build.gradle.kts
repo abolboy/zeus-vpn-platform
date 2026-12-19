@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// CI can override: -PVERSION_CODE=123 -PVERSION_NAME=0.5.2+123
+val ciVersionCode = providers.gradleProperty("VERSION_CODE").map { it.toInt() }.orNull
+val ciVersionName = providers.gradleProperty("VERSION_NAME").orNull
+
+
 // Staging default so invite enrollment works without manual URL entry.
 // Override in CI/release with -PZEUS_API_BASE_URL=https://...
 val zeusApiBaseUrl = providers.gradleProperty("ZEUS_API_BASE_URL").orElse("http://3.149.231.32:8080").get()
@@ -17,8 +22,8 @@ android {
         applicationId = "com.zeusvpn.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.5.2"
+        versionCode = ciVersionCode ?: 21
+        versionName = ciVersionName ?: "0.5.2"
         manifestPlaceholders["appAuthRedirectScheme"] = "com.zeusvpn.app"
         buildConfigField("String", "ZEUS_API_BASE_URL", "\"$zeusApiBaseUrl\"")
         buildConfigField("String", "ZEUS_OIDC_ISSUER", "\"$zeusOidcIssuer\"")

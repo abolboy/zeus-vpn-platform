@@ -200,6 +200,7 @@ fun ZeusDashboard() {
                     uploadBps = latest?.uploadBytesPerSecond,
                     receivedBytes = stats.receivedBytes,
                     sentBytes = stats.sentBytes,
+                    latencyMs = tunnelReachability.latencyMs,
                 )
             } catch (_: Exception) {
             }
@@ -664,7 +665,7 @@ fun ZeusDashboard() {
                             onDisconnect = disconnectWireGuard,
                         )
                         if (wireGuardState == WireGuardState.ENGINE_UP) {
-                            SmartMetricsRow(
+                            LiveStatsDrawer(
                                 state = wireGuardState,
                                 stats = trafficStats,
                                 reachability = tunnelReachability,
@@ -674,9 +675,8 @@ fun ZeusDashboard() {
                                     nowEpochMillis = System.currentTimeMillis(),
                                     httpsProbeSucceeded = tunnelReachability.status == TunnelProbeStatus.REACHABLE,
                                 ),
+                                onRefreshProbe = { manualProbeRequest += 1 },
                             )
-                            TrafficStatsCard(trafficStats, tunnelReachability) { manualProbeRequest += 1 }
-                            DualTrafficCards(trafficStats)
                         }
                         DottedNeonWave(
                             active = wireGuardState == WireGuardState.ENGINE_UP,
@@ -977,6 +977,24 @@ private fun ConnectionCard(
             ConnectionOrb(statusColor, connectionVerified, engineRunning, busy)
         }
         if (engineRunning || busy) {
+            
+            if (engineRunning) {
+                val pingText = when {
+                    reachability.status == TunnelProbeStatus.CHECKING -> "پینگ: در حال اندازه‌گیری…"
+                    reachability.latencyMs != null -> "پینگ: ${reachability.latencyMs} ms"
+                    reachability.status == TunnelProbeStatus.REACHABLE -> "پینگ: —"
+                    else -> "پینگ: نامشخص"
+                }
+                Text(
+                    text = pingText,
+                    color = if (reachability.latencyMs != null) Positive else MutedText,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+
             ConnectionVerificationStrip(
                 engineRunning = engineRunning,
                 handshakeFresh = handshakeFresh,
@@ -2107,6 +2125,59 @@ private fun SettingsCard(
 
 
 @Composable
+
+@Composable
+private fun LiveStatsDrawer(
+    state: WireGuardState,
+    stats: WireGuardTrafficStats,
+    reachability: TunnelConnectivityResult,
+    connectionVerified: Boolean,
+    onRefreshProbe: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val accent = LocalZeusAccent.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(listOf(Color(0xE6140824), Color(0xC0130519))),
+                RoundedCornerShape(18.dp),
+            )
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("آمار زنده اتصال", color = MainText, fontWeight = FontWeight.Bold)
+                Text(
+                    if (expanded) "برای جمع کردن ضربه بزنید" else "برای مشاهده جزئیات ضربه بزنید",
+                    color = MutedText,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Text(if (expanded) "▲" else "▼", color = accent, fontWeight = FontWeight.Bold)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("↓ ${formatTrafficBytes(stats.receivedBytes)}", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text("↑ ${formatTrafficBytes(stats.sentBytes)}", color = Positive, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text(reachability.latencyMs?.let { "⏱ ${it}ms" } ?: "⏱ —", color = SecondaryText, style = MaterialTheme.typography.labelMedium)
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SmartMetricsRow(state = state, stats = stats, reachability = reachability, connectionVerified = connectionVerified)
+                TrafficStatsCard(stats, reachability, onRefreshProbe)
+                DualTrafficCards(stats)
+            }
+        }
+    }
+}
+
 private fun DualTrafficCards(stats: WireGuardTrafficStats) {
     val accent = LocalZeusAccent.current
     Row(
